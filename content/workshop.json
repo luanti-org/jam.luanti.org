@@ -28,7 +28,7 @@
         }
     },
     "footer": {
-        "copyright": "© {{year}} Luanti",
+        "copyright": "MIT © {{year}} Luanti",
         "links": [
             {
                 "label": "Source",
