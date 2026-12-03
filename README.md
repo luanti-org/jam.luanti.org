@@ -45,7 +45,7 @@ See `.env.example` for defaults.
 
 Site content and configuration are in [`content/`](content/): event settings, Git host policies, quotas, UI text, dialogue, and Markdown prose. Frontend changes require rebuilding; most backend configuration changes require restarting the API.
 
-In `content/jam.json`, `gracePeriodDays` sets the number of days existing entries can be updated after `endsAt`. Use `0` to disable the grace period. Restart the API after changing it.
+In `content/jam.json`, `gracePeriodDays` sets the number of days new entries and updates are accepted after `endsAt`. Use `0` to disable the grace period. Restart the API after changing it.
 
 Panel Markdown places widgets with standalone paragraphs: `{{!submission}}` in `cauldron.md`, and `{{!themes}}` / `{{!resources}}` in `pantry.md`. Each widget may appear once in its document. The text guide renders pantry widgets as static resource lists.
 

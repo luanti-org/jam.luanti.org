@@ -375,7 +375,7 @@ export function createSubmissions(
     options: { clock?: () => number; inspect?: typeof inspectRepository } = {},
 ) {
     const { clock = Date.now, inspect = inspectRepository } = options;
-    const updateWindowMs = config.gracePeriodDays * 24 * 60 * 60 * 1000;
+    const graceWindowMs = config.gracePeriodDays * 24 * 60 * 60 * 1000;
     let active = false;
     const waiting: Array<() => void> = [];
 
@@ -479,7 +479,7 @@ export function createSubmissions(
             signal?.throwIfAborted();
             const { repository } = repositoryInfo(input);
             const received = clock();
-            const closesAt = config.endsAt + (store.hasSubmission(config.jamId, repository) ? updateWindowMs : 0);
+            const closesAt = config.endsAt + graceWindowMs;
 
             if (received < config.startsAt || received >= closesAt) {
                 throw new HTTPException(403, { message: "Submissions are outside the submission window" });

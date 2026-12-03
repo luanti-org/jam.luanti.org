@@ -791,7 +791,7 @@ test("generated recovery phrases restore the same administrator identity", async
     expect(restored.secretKey).toEqual(generated.identity.secretKey);
 });
 
-test.each([0, 2])("existing entries respect a configured grace period of %i days", async (gracePeriodDays) => {
+test.each([0, 2])("new entries and updates respect a configured grace period of %i days", async (gracePeriodDays) => {
     const f = await fixture();
     const config = { ...f.config, startsAt: 1000, endsAt: 2000, gracePeriodDays };
     const closesAt = config.endsAt + gracePeriodDays * 24 * 60 * 60 * 1000;
@@ -799,7 +799,7 @@ test.each([0, 2])("existing entries respect a configured grace period of %i days
     const otherJamRepository = "https://github.com/o/other-jam";
     f.store.recordSubmission(config.jamId, repository, snapshot(), 1500, "/tree/{sha}");
     f.store.recordSubmission("another-jam", otherJamRepository, snapshot(), 1500, "/tree/{sha}");
-    let now = config.endsAt;
+    let now = config.startsAt - 1;
     const cutoffs: number[] = [];
     const submissions = createSubmissions(config, f.store, {
         clock: () => now,
@@ -810,24 +810,35 @@ test.each([0, 2])("existing entries respect a configured grace period of %i days
         },
     });
 
-    for (const newRepository of ["https://github.com/o/new", otherJamRepository]) {
-        await expect(submissions.submit(newRepository, "ip")).rejects.toMatchObject({ status: 403 });
+    let inspections = 0;
+
+    for (const time of [config.startsAt - 1, config.endsAt, closesAt - 1, closesAt]) {
+        now = time;
+
+        for (const entry of [repository, "https://github.com/o/new", otherJamRepository]) {
+            if (now < config.startsAt || now >= closesAt) {
+                await expect(submissions.submit(entry, "ip")).rejects.toMatchObject({ status: 403 });
+            } else {
+                expect(await submissions.submit(entry, "ip")).toMatchObject({ commit: sha("b"), status: "pending" });
+                inspections++;
+            }
+        }
     }
 
-    now = closesAt - 1;
-    expect(await submissions.submit(repository, "ip")).toMatchObject({ commit: sha("b"), status: "pending" });
-    now = closesAt;
-    await expect(submissions.submit(repository, "ip")).rejects.toMatchObject({ status: 403 });
-    expect(cutoffs).toEqual([closesAt]);
+    expect(cutoffs).toEqual(Array(inspections).fill(closesAt));
 });
 
-test("queued updates expire at the end of the grace period", async () => {
+test.each([false, true])("queued submissions expire at the end of the grace period (existing entry: %s)", async (existing) => {
     const f = await fixture();
     const config = { ...f.config, startsAt: 1000, endsAt: 2000 };
     const repository = "https://github.com/o/game";
     const closesAt = config.endsAt + config.gracePeriodDays * 24 * 60 * 60 * 1000;
-    f.store.recordSubmission(config.jamId, repository, snapshot(), 1500, "/tree/{sha}");
-    let now = config.endsAt - 1;
+
+    if (existing) {
+        f.store.recordSubmission(config.jamId, repository, snapshot(), 1500, "/tree/{sha}");
+    }
+
+    let now = config.endsAt;
     const release = Promise.withResolvers<void>();
     const inspected: string[] = [];
     const submissions = createSubmissions(config, f.store, {
@@ -859,7 +870,7 @@ test("one active inspection, FIFO capacity, failure recovery and queued deadline
     const order: number[] = [];
     const releases: Array<() => void> = [];
     const started = Array.from({ length: 7 }, () => Promise.withResolvers<void>());
-    const submit = createSubmissions({ ...f.config, startsAt: 0, endsAt: 1000 }, f.store, {
+    const submit = createSubmissions({ ...f.config, startsAt: 0, endsAt: 1000, gracePeriodDays: 0 }, f.store, {
         clock: () => now,
         inspect: async (info) => {
             active++;
