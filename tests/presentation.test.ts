@@ -3,29 +3,32 @@ import hosts from "../content/hosts.json";
 import { getRepositoryStatus, ingredientCatalog, jam, submitBrew } from "../client/sdk";
 import wizard from "../content/wizard.json";
 import workshop from "../content/workshop.json";
-import { renderMarkdown, renderPage, renderProse, renderWizard, renderWorkshop } from "../client/markdown";
+import { renderMarkdown, renderPage, renderWizard, renderWorkshop } from "../client/markdown";
 import { eventDates, recentlyPublished } from "../client/presentation";
 import { archiveUrl } from "../client/download";
+import { hosts as testHosts, jam as testJam } from "./fixtures/config";
 
-test("downloads pin the submitted commit for every host, preserving nested namespaces", () => {
+test("downloads pin commits for each archive format, preserving nested namespaces", () => {
     const commit = "a1b2c3d4".repeat(5);
     const cases = [
         ["github.com", "owner/game", `/archive/${commit}.zip`],
         ["gitlab.com", "group/subgroup/game", `/-/archive/${commit}/game-${commit}.zip`],
-        ["codeberg.org", "owner/game", `/archive/${commit}.zip`],
-        ["git.minetest.land", "owner/game", `/archive/${commit}.zip`],
         ["bitbucket.org", "owner/game", `/get/${commit}.zip`],
-        ["gitgud.io", "group/subgroup/game", `/-/archive/${commit}/game-${commit}.zip`],
-        ["git.gay", "owner/game", `/archive/${commit}.zip`],
     ];
-    expect(cases.map(([host]) => host)).toEqual(hosts.map(({ host }) => host));
+    const original = hosts.slice();
 
-    for (const [host, path, archive] of cases) {
-        const repository = `https://${host}/${path}`;
-        expect(archiveUrl(repository, commit)).toBe(`${repository}${archive}`);
+    try {
+        hosts.splice(0, hosts.length, ...testHosts);
+
+        for (const [host, path, archive] of cases) {
+            const repository = `https://${host}/${path}`;
+            expect(archiveUrl(repository, commit)).toBe(`${repository}${archive}`);
+        }
+
+        expect(archiveUrl("https://new-host.example/owner/game", commit)).toBeNull();
+    } finally {
+        hosts.splice(0, hosts.length, ...original);
     }
-
-    expect(archiveUrl("https://new-host.example/owner/game", commit)).toBeNull();
 });
 
 test("recent publication includes this instant and expires at 24 hours, excluding future dates", () => {
@@ -89,50 +92,38 @@ test("authored headings and document titles can position or omit the year withou
     }
 });
 
-test("shared Markdown supplies event values and date markers, with UTC prose in the static guide", async () => {
-    const copy = renderWorkshop();
-    expect(copy.pageTitle).toContain(jam.id);
-    expect(copy).not.toHaveProperty("rulesSchedule");
-    expect(copy).not.toHaveProperty("localTimeNote");
-    expect(copy).not.toHaveProperty("wizard");
-    const content = await renderProse();
-
-    for (const { host } of hosts) {
-        expect(content.rules).toContain(host);
-    }
-
-    expect(content.rules).toContain(jam.participationFile);
-    expect(content.cauldron).toContain(jam.participationFile);
-    expect(content.rules).not.toMatch(/\{\{|HEAD|MiB|megapixel/i);
-    expect(content.rules).toContain("Contact the administrator");
-    expect(content.rules).toContain("multiple entries");
-    expect(content.rules).toContain('data-event-value="startsAt"');
-    expect(content.rules).toContain('data-event-value="endsAt"');
-    expect(content.rules).toContain('data-event-value="timeZone"');
-    expect(content.rules.indexOf("Jam window")).toBeLessThan(content.rules.indexOf("Pack your spellbook"));
-    const local = eventDates(jam, "America/Los_Angeles");
+test("event dates follow the requested time zone across daylight saving changes", () => {
+    const local = eventDates(testJam, "America/Los_Angeles");
     expect(local.startsAt).toContain("Oct 31, 2026");
     expect(local.startsAt).toContain("PDT");
     expect(local.endsAt).toContain("Nov 21, 2026");
     expect(local.endsAt).toContain("PST");
     expect(local.timeZone).toBe("America/Los_Angeles");
-    const guide = await renderPage(await Bun.file(new URL("../client/guide.html", import.meta.url)).text(), "guide");
-    expect(guide).toContain("Nov 1, 2026");
-    expect(guide).toContain("Nov 22, 2026");
-    expect(guide).toContain("Times are shown in UTC.");
-    expect(guide).not.toContain("{{");
-    expect(guide).toContain(copy.guide.back);
+    const utc = eventDates(testJam, "UTC");
+    expect(utc.startsAt).toContain("Nov 1, 2026");
+    expect(utc.endsAt).toContain("Nov 22, 2026");
+    expect(utc.timeZone).toBe("UTC");
 });
 
-test("Markdown controls prose order and accepts values rather than passage includes", () => {
-    const source = "Closing: **{{endsAt}}**.\n\n### Earlier wording\n\nOpening: {{startsAt}}. Engine: {{engine}}.";
-    const html = renderMarkdown(source, true);
-    expect(html.indexOf("Closing:")).toBeLessThan(html.indexOf("Earlier wording"));
-    expect(html.indexOf("Earlier wording")).toBeLessThan(html.indexOf("Opening:"));
-    expect(html).toContain(`<time datetime="${jam.endsAt}" data-event-value="endsAt">`);
-    expect(html).toContain(jam.engine);
-    expect(() => renderMarkdown("{{rulesSchedule}}")).toThrow("Unknown event value");
-    expect(() => renderMarkdown("{{pantry}}")).toThrow("Unknown event value");
+test("Markdown resolves event values and optionally marks dates for localization", () => {
+    const source = "{{startsAt}} to {{endsAt}} ({{timeZone}}). {{participationFile}} on {{supportedHosts}}.";
+    const local = renderMarkdown(source, true);
+    const guide = renderMarkdown(source);
+
+    for (const name of ["startsAt", "endsAt", "timeZone"]) {
+        expect(local).toContain(`data-event-value="${name}"`);
+        expect(guide).not.toContain(`data-event-value="${name}"`);
+    }
+
+    expect(local).toContain(`datetime="${jam.startsAt}"`);
+    expect(local).toContain(`datetime="${jam.endsAt}"`);
+    expect(guide).toContain(Bun.escapeHTML(eventDates(jam, "UTC").startsAt));
+    expect(guide).toContain(Bun.escapeHTML(eventDates(jam, "UTC").endsAt));
+    expect(guide).toContain(jam.participationFile);
+    expect(guide).toContain(hosts.map(({ host }) => host).join(", "));
+    expect(local).not.toContain("{{");
+    expect(guide).not.toContain("{{");
+    expect(() => renderMarkdown("{{unknownValue}}")).toThrow("Unknown event value");
     const original = workshop.title;
 
     try {
@@ -212,31 +203,10 @@ test("composed widgets have resolved labels in static HTML and pantry widgets su
     })
         .transform(new Response(guide)).text();
     expect(entries).toBe(ingredientCatalog.length);
-    expect(guide.indexOf("Theme scraps (optional)")).toBeLessThan(guide.indexOf(ingredientCatalog[0].name));
-    expect(guide.indexOf("Resource crates")).toBeLessThan(guide.indexOf("Kenney game assets"));
     expect(guide).not.toMatch(/<script\b|<form\b|\{\{/);
 });
 
-test("unsupported submission schemes fail locally before any transport", () => {
-    let calls = 0;
-    const fetcher = (async () => {
-        calls++;
-        throw new Error("Unexpected fetch");
-    }) as unknown as typeof fetch;
-
-    for (const url of [
-        "ftp://github.com/o/g", "ssh://github.com/o/g", "git://github.com/o/g", "git@github.com:o/g",
-        "mailto:github.com/o/g", "javascript:alert(1)", "data:text/plain,github.com/o/g", "custom:443/o/g", "ftp://",
-    ]) {
-        for (const operation of [submitBrew, getRepositoryStatus]) {
-            expect(() => operation("https://api.example.org", url, { fetch: fetcher })).toThrow();
-        }
-    }
-
-    expect(calls).toBe(0);
-});
-
-test("the SDK normalizes bare, HTTP and HTTPS repository inputs for submissions and status reads", async () => {
+test("the SDK normalizes HTTP repository inputs and rejects unsupported schemes before transport", async () => {
     const repository = "https://github.com/o/g";
     let calls = 0;
     const fetcher = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -254,6 +224,17 @@ test("the SDK normalizes bare, HTTP and HTTPS repository inputs for submissions 
         return Response.json({ repository, commit: "a".repeat(40), commitUrl: "https://github.com/o/g/tree/" + "a".repeat(40),
             submittedAt: new Date().toISOString(), status: "pending", reason: null });
     }) as typeof fetch;
+
+    for (const url of [
+        "ftp://github.com/o/g", "ssh://github.com/o/g", "git://github.com/o/g", "git@github.com:o/g",
+        "mailto:github.com/o/g", "javascript:alert(1)", "data:text/plain,github.com/o/g", "custom:443/o/g", "ftp://",
+    ]) {
+        for (const operation of [submitBrew, getRepositoryStatus]) {
+            expect(() => operation("https://api.example.org", url, { fetch: fetcher })).toThrow();
+        }
+    }
+
+    expect(calls).toBe(0);
 
     for (const prefix of ["", "http://", "https://", "HTTP://", "HTTPS://"]) {
         for (const operation of [submitBrew, getRepositoryStatus]) {

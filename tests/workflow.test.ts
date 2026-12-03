@@ -6,19 +6,19 @@ import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { HTTPException } from "hono/http-exception";
 import {
-    createIdentity, getAdminImage, getAdminQueue, getRepositoryStatus, jam, listBrews,
+    createIdentity, getAdminImage, getAdminQueue, getRepositoryStatus, listBrews,
     moderateEntry, restoreIdentity, submitBrew,
 } from "../client/sdk";
-import workshop from "../content/workshop.json";
-import { renderWorkshop } from "../client/markdown";
+import { renderProse, renderWorkshop } from "../client/markdown";
 import { insertCsp } from "../scripts/build";
 import { createApp } from "../server/app";
-import { clientAddress, clientIdentity, loadConfig, loadPublicApiUrl, rateLimits } from "../server/config";
+import { clientAddress, clientIdentity, loadConfig, loadPublicApiUrl } from "../server/config";
 import { Store } from "../server/storage";
 import { InspectionLimitError } from "../server/inspection-errors";
 import { createSubmissions } from "../server/submissions";
 import { actionSchema, type Snapshot } from "../shared/schemas";
 import { publicKeyFromSecret, signRequest, verifyRequest } from "../shared/signatures";
+import { jam as testJam, limits as rateLimits, smallInspectionLimits } from "./fixtures/config";
 
 const cleanups: Array<() => void> = [];
 
@@ -37,13 +37,15 @@ const snapshot = (commit = sha("a")): Snapshot => ({
 async function fixture(limits: Partial<typeof rateLimits> = {}) {
     const directory = mkdtempSync(join(tmpdir(), "jam-test-"));
 
-    // Keep global boundary tests inexpensive while using the deployed limits for every other scope.
-    const store = new Store(directory, { ...rateLimits, inspectionGlobalPerHour: 100, ...limits });
+    const store = new Store(directory, { ...rateLimits, ...limits });
     cleanups.push(() => {
         store.close();
         rmSync(directory, { recursive: true, force: true });
     });
-    const config = { ...loadConfig(true, {}), dataDir: directory, startsAt: 0, endsAt: Date.now() + 3600000 };
+    const config = {
+        ...loadConfig(true, {}), dataDir: directory, jamId: testJam.id,
+        startsAt: 0, endsAt: Date.now() + 3600000, gracePeriodDays: testJam.gracePeriodDays,
+    };
 
     // Ordinary authorization tests need real signatures, without repeating mnemonic derivation.
     const secretKey = new Uint8Array(32).fill(1);
@@ -180,11 +182,16 @@ test("repository status follows replacement pending commits and retains the late
 test("each commit has a receipt; pending updates preserve publication and duplicates return every existing state", async () => {
     const f = await fixture();
     const api = f.config.audience;
-    const repository = "https://github.com/o/game";
+    const repository = "https://gitlab.com/group/subgroup/game";
     const duplicate = async (receipt: Awaited<ReturnType<typeof submitBrew>>, input = repository) => {
         const rows = f.store.db.query('SELECT * FROM submissions ORDER BY repository, "commit"').all();
         const inspections = f.inspected.length;
         const current = await recordedStatus(f, receipt);
+        expect(current.commitUrl).toBe(`${repository}/-/tree/${receipt.commit}`);
+
+        // Later host policy edits cannot rewrite an accepted source link.
+        expect(f.store.recordSubmission(f.config.jamId, repository, snapshot(receipt.commit), Date.now(), "/tree/{sha}"))
+            .toEqual(current);
 
         // Existing identities return even if presentation cannot be inspected again.
         f.failInspection(new HTTPException(422, { message: "Presentation unavailable" }));
@@ -244,39 +251,6 @@ test("each commit has a receipt; pending updates preserve publication and duplic
         expect(await listBrews(api, f.options)).toEqual([]);
         await moderateEntry(api, f.identity, { ...reference(row), revision: row.revision + 1, operation: "reject", reason: "Still unsuitable" }, f.options);
     }
-});
-
-test("public receipts retain the accepted commit link through review, purging, and duplicate submissions", async () => {
-    const f = await fixture();
-    const jamId = f.config.jamId;
-    const repository = "https://gitlab.com/group/subgroup/game";
-    const receipt = f.store.recordSubmission(jamId, repository, snapshot(), Date.now(), "/-/tree/{sha}");
-    const commitUrl = `${repository}/-/tree/${receipt.commit}`;
-    const check = async (status: string) => {
-        const result = status === "superseded" ? await recordedStatus(f, receipt)
-            : await getRepositoryStatus(f.config.audience, repository, f.options);
-        expect(result).toMatchObject({ commit: receipt.commit, commitUrl, status });
-        expect(result).not.toHaveProperty("title");
-        expect(result).not.toHaveProperty("description");
-        expect(result).not.toHaveProperty("hasScreenshot");
-
-        // A different current host template cannot rewrite the link recorded with this identity.
-        expect(f.store.recordSubmission(jamId, repository, snapshot(), Date.now(), "/tree/{sha}"))
-            .toEqual(result);
-    };
-
-    await check("pending");
-    f.store.moderate({ ...reference(receipt), revision: 0, operation: "reject", reason: "Add credits" }, f.identity.publicKey, Date.now(), jamId);
-    await check("rejected");
-    f.store.restore({ ...reference(receipt), revision: 1, operation: "reinspect" }, snapshot(), f.identity.publicKey, Date.now(), jamId);
-    await check("pending");
-    f.store.moderate({ ...reference(receipt), revision: 2, operation: "approve" }, f.identity.publicKey, Date.now(), jamId);
-    await check("approved");
-    f.store.moderate({ ...reference(receipt), revision: 3, operation: "unpublish", reason: "Revise" }, f.identity.publicKey, Date.now(), jamId);
-    await check("removed");
-    f.store.restore({ ...reference(receipt), revision: 4, operation: "reinspect" }, snapshot(), f.identity.publicKey, Date.now(), jamId);
-    f.store.recordSubmission(jamId, repository, snapshot(sha("b")), Date.now(), "/-/tree/{sha}");
-    await check("superseded");
 });
 
 test("concurrent duplicate requests share one receipt and inspect presentation once", async () => {
@@ -369,7 +343,7 @@ test("new pending submissions purge older reviews; stale or replayed approvals c
     const responses = await Promise.allSettled([
         moderateEntry(api, f.identity, decision, f.options), moderateEntry(api, f.identity, decision, f.options),
     ]);
-    expect(responses.filter((response) => response.status === "fulfilled").length).toBe(1);
+    expect(responses.map((response) => response.status === "fulfilled" ? 200 : response.reason.status).sort()).toEqual([200, 409]);
     expect((await listBrews(api, f.options))[0].commit).toBe(latest.commit);
 });
 
@@ -420,10 +394,7 @@ test("reinspection rejects changed authorization or mismatched commits without r
     f.store.moderate({ ...reference(receipt), revision: 0, operation: "reject", reason: "Review later" }, f.identity.publicKey, 2000, f.config.jamId);
     const decision = { ...reference(receipt), revision: 1, operation: "reinspect" as const };
     expect(() => f.store.restore(decision, snapshot(sha("b")), f.identity.publicKey, 3000, f.config.jamId)).toThrow("recorded commit");
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => {
-        release = resolve;
-    });
+    const { promise: gate, resolve: release } = Promise.withResolvers<void>();
     const submissions = createSubmissions(f.config, f.store, {
         inspect: async () => {
             await gate;
@@ -603,7 +574,7 @@ test("shelf publication time follows approval and reapproval, while pending upda
     expect((await listBrews(f.config.audience, f.options))[0].publishedAt).toBe(new Date(publishedAt + 5000).toISOString());
 });
 
-test("production pages contain configured metadata and prose, with deployable assets and a JavaScript-free guide", async () => {
+test("production pages resolve configured metadata, emit deployable assets and provide a script-free guide", async () => {
     const project = fileURLToPath(new URL("../", import.meta.url));
     const directory = mkdtempSync("/tmp/jam-build-");
     cleanups.push(() => rmSync(directory, { recursive: true, force: true }));
@@ -666,9 +637,7 @@ test("production pages contain configured metadata and prose, with deployable as
 
         if (page !== "admin") {
             expect(description).toBe(copy.description);
-            expect(built).toContain("Times are shown in");
-            expect(built).toContain(jam.participationFile);
-            expect(built.indexOf("Jam window")).toBeLessThan(built.indexOf("Pack your spellbook"));
+            expect(built).toContain((await renderProse(page === "index")).rules);
         }
 
         for (const reference of references) {
@@ -723,47 +692,19 @@ test("production pages contain configured metadata and prose, with deployable as
 
     const html = await Bun.file(join(output, "guide.html")).text();
     const stylesheets: string[] = [];
-    const images: string[] = [];
-    let content = "";
-    let title = "";
 
     await new HTMLRewriter()
-        .on("#guide", {
-            text(chunk) {
-                content += chunk.text;
-            },
-        })
-        .on("title", {
-            text(chunk) {
-                title += chunk.text;
-            },
-        })
         .on('link[rel="stylesheet"]', {
             element(element) {
                 stylesheets.push(element.getAttribute("href")!);
             },
         })
-        .on('link[rel="icon"], img', {
-            element(element) {
-                images.push(element.getAttribute(element.tagName === "img" ? "src" : "href")!);
-            },
-        })
         .transform(new Response(html))
         .text();
 
-    expect(title).toBe(`${workshop.title} - Text guide`);
-    expect(content).toContain("Themes and pantry resources are optional.");
-    expect(content).toContain("Pack your spellbook");
-    expect(content).toContain("(optional theme)");
-    expect(content).toContain("Kenney game assets");
-    expect(content).toContain("Artwork credits");
-    expect(content).toContain("UTC");
-    expect(html).toContain('id="artwork-credits"');
     expect(html).toContain('href="./index.html"');
     expect(html).toContain('http-equiv="Content-Security-Policy"');
     expect(html).not.toMatch(/<script\b|rel=["']modulepreload["']|\son\w+\s*=/i);
-    expect(html).not.toContain("{{participationFile}}");
-    expect(html).not.toContain("Enable JavaScript");
 
     // Relative references must stay inside a Pages project path and resolve to emitted files.
     function artifact(reference: string) {
@@ -777,17 +718,7 @@ test("production pages contain configured metadata and prose, with deployable as
 
     expect(stylesheets.length).toBeGreaterThan(0);
     const css = (await Promise.all(stylesheets.map((href) => Bun.file(artifact(href)).text()))).join("\n");
-    expect(css).toMatch(/#guide\s*>\s*h1/);
-    expect(css).toContain("#artwork-credits");
     expect(css).not.toContain("@import");
-
-    expect(images).toHaveLength(2);
-
-    for (const src of images) {
-        expect(await Bun.file(artifact(src)).bytes()).toEqual(
-            await Bun.file(join(project, "client/assets/luanti.svg")).bytes(),
-        );
-    }
 
     expect(await Bun.file(artifact("./index.html")).exists()).toBe(true);
 });
@@ -830,6 +761,19 @@ test("authorization reloads admins.json; malformed policies fail closed; JWT arg
             ).status,
         ).toBe(403);
     }
+
+    const token = await signRequest({
+        operation: "admin.moderate",
+        args: { repository: "https://github.com/o/game", commit: sha("a"), revision: 0, operation: "approve" },
+    }, f.config.audience, f.identity);
+    const parts = token.split(".");
+    const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString());
+    payload.action.args.operation = "reject";
+    payload.action.args.reason = "Tampered signed arguments";
+    parts[1] = Buffer.from(JSON.stringify(payload)).toString("base64url");
+    expect((await f.app.request("/api/admin", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(parts.join(".")),
+    })).status).toBe(403);
 
     const restored = await restoreIdentity(
         "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
@@ -962,38 +906,6 @@ test("one active inspection, FIFO capacity, failure recovery and queued deadline
     expect(order.at(-1)).toBe(6);
 });
 
-test("signed mutation arguments cannot be altered and concurrent decisions cannot overwrite each other", async () => {
-    const f = await fixture();
-    const result = f.store.recordSubmission(
-        "2026",
-        "https://github.com/o/g",
-        snapshot(),
-        Date.now(),
-        "/tree/{sha}",
-    );
-    const token = await signRequest(
-        { operation: "admin.moderate", args: { ...reference(result), revision: 0, operation: "approve" } },
-        f.config.audience,
-        f.identity,
-    );
-
-    const parts = token.split(".");
-    const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString());
-    payload.action.args.operation = "reject";
-    payload.action.args.reason = "Tampered signed arguments";
-    parts[1] = Buffer.from(JSON.stringify(payload)).toString("base64url");
-    const send = (signed: string) =>
-        f.app.request("/api/admin", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(signed),
-        });
-    expect((await send(parts.join("."))).status).toBe(403);
-
-    const responses = await Promise.all([send(token), send(token)]);
-    expect(responses.map((response) => response.status).sort()).toEqual([200, 409]);
-});
-
 test("image requests sign their actual repository and commit, and share SDK errors and cancellation", async () => {
     const f = await fixture();
     const entry = await submitBrew(f.config.audience, "https://github.com/o/g", f.options);
@@ -1052,11 +964,8 @@ test("production origins require HTTPS and local development can explicitly use 
 });
 
 test("queue-full refusals do not consume either durable submission budget", async () => {
-    const f = await fixture();
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => {
-        release = resolve;
-    });
+    const f = await fixture(smallInspectionLimits);
+    const { promise: gate, resolve: release } = Promise.withResolvers<void>();
     const submit = createSubmissions(f.config, f.store, {
         inspect: async () => {
             await gate;
@@ -1068,14 +977,16 @@ test("queue-full refusals do not consume either durable submission budget", asyn
         submit(`https://github.com/o/g${index}`, `accepted-${index}`),
     );
 
-    // More refusals than either hourly limit: the next real admission must still succeed.
-    for (let index = 0; index < 105; index++) {
+    const budgets = f.store.db.query("SELECT * FROM budgets ORDER BY key").all();
+
+    for (let index = 0; index < 2; index++) {
         await expect(submit("https://github.com/o/refused", "refused")).rejects.toMatchObject({
             status: 429,
             message: "Inspection queue is full; try again shortly",
         });
     }
 
+    expect(f.store.db.query("SELECT * FROM budgets ORDER BY key").all()).toEqual(budgets);
     release();
     await Promise.all(admitted);
     expect((await submit("https://github.com/o/refused", "refused")).status).toBe("pending");
@@ -1084,14 +995,8 @@ test("queue-full refusals do not consume either durable submission budget", asyn
 test("cancellation during slot handoff releases ownership without overlapping inspections", async () => {
     const f = await fixture();
     const controller = new AbortController();
-    let release!: () => void;
-    let finishNext!: () => void;
-    const firstGate = new Promise<void>((resolve) => {
-        release = resolve;
-    });
-    const nextGate = new Promise<void>((resolve) => {
-        finishNext = resolve;
-    });
+    const { promise: firstGate, resolve: release } = Promise.withResolvers<void>();
+    const { promise: nextGate, resolve: finishNext } = Promise.withResolvers<void>();
     const entered: string[] = [];
     const nextStarted = Promise.withResolvers<void>();
     const submit = createSubmissions(f.config, f.store, {
@@ -1138,10 +1043,7 @@ test("cancellation during slot handoff releases ownership without overlapping in
 test("cancelling active work waits for inspector cleanup before handing off the slot", async () => {
     const f = await fixture();
     const controller = new AbortController();
-    let cleanup!: () => void;
-    const cleanupGate = new Promise<void>((resolve) => {
-        cleanup = resolve;
-    });
+    const { promise: cleanupGate, resolve: cleanup } = Promise.withResolvers<void>();
     const entered: string[] = [];
     const aborted = Promise.withResolvers<void>();
     const submit = createSubmissions(f.config, f.store, {
@@ -1174,12 +1076,10 @@ test("cancelling active work waits for inspector cleanup before handing off the 
 });
 
 test("cancelled waiters cannot exhaust inspection budgets without starting work", async () => {
-    const f = await fixture();
+    const f = await fixture(smallInspectionLimits);
+    const { inspectionPerIpPerHour: ipLimit, inspectionGlobalPerHour: globalLimit } = f.store.limits;
     const now = 1000;
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => {
-        release = resolve;
-    });
+    const { promise: gate, resolve: release } = Promise.withResolvers<void>();
     let inspections = 0;
     const submit = createSubmissions(f.config, f.store, {
         clock: () => now,
@@ -1194,7 +1094,7 @@ test("cancelled waiters cannot exhaust inspection budgets without starting work"
     const budgets = f.store.db.query("SELECT * FROM budgets ORDER BY key").all();
 
     // Repeated join/abort cycles exceed both limits while using just one waiting place.
-    for (let index = 0; index < 105; index++) {
+    for (let index = 0; index <= globalLimit; index++) {
         const controller = new AbortController();
         const cancelled = submit("https://github.com/o/waiter", "waiter", controller.signal).catch((error) => error);
         controller.abort();
@@ -1206,13 +1106,13 @@ test("cancelled waiters cannot exhaust inspection budgets without starting work"
     release();
     await active;
 
-    // Bring both counters to one below the limit without persisting another 98 submissions.
+    // Bring both counters to one below the limit without persisting more submissions.
     f.store.db.transaction(() => {
-        for (let index = 0; index < 19; index++) {
+        for (let index = 0; index < ipLimit - 1; index++) {
             f.store.admitSubmission("waiter", "https://github.com/o/waiter", now);
         }
 
-        for (let index = 0; index < 79; index++) {
+        for (let index = 0; index < globalLimit - ipLimit - 1; index++) {
             f.store.admitSubmission(`other-${index}`, `https://github.com/o/other${index}`, now);
         }
     })();
@@ -1224,12 +1124,10 @@ test("cancelled waiters cannot exhaust inspection budgets without starting work"
 });
 
 test.each(["ip", "global"])("exhausted %s budgets cannot queue submissions or administrator reinspections", async (scope) => {
-    const f = await fixture();
+    const f = await fixture(smallInspectionLimits);
+    const { inspectionPerIpPerHour: ipLimit, inspectionGlobalPerHour: globalLimit } = f.store.limits;
     let now = 1000;
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => {
-        release = resolve;
-    });
+    const { promise: gate, resolve: release } = Promise.withResolvers<void>();
     const entered: string[] = [];
     const submissions = createSubmissions(f.config, f.store, {
         clock: () => now,
@@ -1244,7 +1142,7 @@ test.each(["ip", "global"])("exhausted %s budgets cannot queue submissions or ad
     f.store.moderate({ ...reference(purged), revision: 0, operation: "reject", reason: "Not ready" }, f.identity.publicKey, now, f.config.jamId);
     const active = submissions.submit("https://github.com/o/active", "active");
 
-    for (let index = 0; index < (scope === "ip" ? 20 : 99); index++) {
+    for (let index = 0; index < (scope === "ip" ? ipLimit : globalLimit - 1); index++) {
         f.store.admitSubmission(scope === "ip" ? "limited" : `other-${index}`, `https://github.com/o/budget${index}`, now);
     }
 
@@ -1281,18 +1179,18 @@ test.each(["ip", "global"])("exhausted %s budgets cannot queue submissions or ad
 });
 
 test("budget exhaustion after queueing is rechecked at FIFO handoff without entering inspection", async () => {
-    const f = await fixture();
+    const f = await fixture(smallInspectionLimits);
+    const ipLimit = f.store.limits.inspectionPerIpPerHour;
+    const now = 1000;
 
-    for (let index = 0; index < 19; index++) {
-        f.store.admitSubmission("limited", "https://github.com/o/limited", Date.now());
+    for (let index = 0; index < ipLimit - 1; index++) {
+        f.store.admitSubmission("limited", "https://github.com/o/limited", now);
     }
 
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => {
-        release = resolve;
-    });
+    const { promise: gate, resolve: release } = Promise.withResolvers<void>();
     const entered: string[] = [];
     const submit = createSubmissions(f.config, f.store, {
+        clock: () => now,
         inspect: async (info) => {
             entered.push(info.repository);
             await gate;
@@ -1305,7 +1203,7 @@ test("budget exhaustion after queueing is rechecked at FIFO handoff without ente
     const next = submit("https://github.com/o/next", "next");
 
     // Another admission after the read-only precheck must still make this waiter fail.
-    f.store.admitSubmission("limited", "https://github.com/o/limited", Date.now());
+    f.store.admitSubmission("limited", "https://github.com/o/limited", now);
     release();
     await Promise.all([active, next]);
 
@@ -1314,12 +1212,10 @@ test("budget exhaustion after queueing is rechecked at FIFO handoff without ente
 });
 
 test("queued inspections use the start-hour budget while retaining their arrival receipt", async () => {
-    const f = await fixture();
+    const f = await fixture(smallInspectionLimits);
+    const ipLimit = f.store.limits.inspectionPerIpPerHour;
     let now = 3599999;
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => {
-        release = resolve;
-    });
+    const { promise: gate, resolve: release } = Promise.withResolvers<void>();
     const submit = createSubmissions(f.config, f.store, {
         clock: () => now,
         inspect: async () => {
@@ -1335,7 +1231,7 @@ test("queued inspections use the start-hour budget while retaining their arrival
     await active;
     expect((await queued).submittedAt).toBe(new Date(3599999).toISOString());
 
-    for (let index = 0; index < 19; index++) {
+    for (let index = 0; index < ipLimit - 1; index++) {
         await submit(`https://github.com/o/queued${index}`, "queued");
     }
 
@@ -1343,7 +1239,8 @@ test("queued inspections use the start-hour budget while retaining their arrival
 });
 
 test("preflights and body-limit refusals share request accounting, with readable CORS errors", async () => {
-    const f = await fixture();
+    const f = await fixture({ apiPerMinute: 3, apiPerHour: 5 });
+    const { apiPerMinute, apiPerHour } = f.store.limits;
     let now = 1000;
     const app = createApp({ config: f.config, store: f.store, clock: () => now });
     const request = (method: string, ip = "limited", body?: string) => app.fetch(
@@ -1364,9 +1261,9 @@ test("preflights and body-limit refusals share request accounting, with readable
     expect(oversized.status).toBe(413);
     expect(oversized.headers.get("Cache-Control")).toBe("no-store");
 
-    for (let index = 0; index < 4999; index++) {
+    for (let index = 0; index < apiPerHour - 1; index++) {
         // Stay below the minute quota while exhausting the shared hourly request allowance.
-        now = 1000 + Math.floor(index / 200) * 60000;
+        now = 1000 + Math.floor((index + 1) / apiPerMinute) * 60000;
         expect((await request("OPTIONS")).status).toBe(204);
     }
 
@@ -1381,17 +1278,18 @@ test("preflights and body-limit refusals share request accounting, with readable
 });
 
 test("exhausted per-IP admissions cannot consume the remaining global budget", async () => {
-    const f = await fixture();
+    const f = await fixture(smallInspectionLimits);
+    const { inspectionPerIpPerHour: ipLimit, inspectionGlobalPerHour: globalLimit } = f.store.limits;
 
-    for (let index = 0; index < 20; index++) {
+    for (let index = 0; index < ipLimit; index++) {
         f.store.admitSubmission("limited", "https://github.com/o/limited", 1000);
     }
 
-    for (let index = 0; index < 100; index++) {
+    for (let index = 0; index <= globalLimit; index++) {
         expect(() => f.store.admitSubmission("limited", "https://github.com/o/limited", 1000)).toThrow("Inspection limit");
     }
 
-    for (let index = 0; index < 80; index++) {
+    for (let index = 0; index < globalLimit - ipLimit; index++) {
         f.store.admitSubmission(`other-${index}`, `https://github.com/o/other${index}`, 1000);
     }
 

@@ -36,7 +36,7 @@ function fixtureArguments(mode: string, commit = "", directory?: string) {
     return args;
 }
 
-sandboxTest("sandbox mounts the configured jam declaration read-only", () => {
+test("sandbox mounts the configured jam declaration read-only", () => {
     const args = sandboxArguments();
     const mount = args.indexOf("/content/jam.json");
     expect(args.slice(mount - 2, mount + 1)).toEqual([
@@ -103,7 +103,7 @@ sandboxTest.each(["deadline", "abort"])("sandbox teardown reaps a ready descenda
     }
 }, 15000);
 
-sandboxTest("real Bubblewrap and Git inspect the fixture together in one disposable filesystem", async () => {
+sandboxTest("sandboxed Git uses a shallow bare partial clone and inspects the pinned commit", async () => {
     const directory = mkdtempSync(join(tmpdir(), "jam-isolated-git-"));
     const git = (args: string[]) => {
         const result = Bun.spawnSync(["git", ...gitFlags, "-c", "commit.gpgSign=false", ...args], {
@@ -137,8 +137,7 @@ sandboxTest("real Bubblewrap and Git inspect the fixture together in one disposa
         });
         expect(result.exitCode, result.stderr.toString()).toBe(0);
         const snapshot = JSON.parse(result.stdout.toString());
-        expect(snapshot.title).toBe("Isolated game");
-        expect(snapshot.commit).toBe(original);
+        expect(snapshot).toMatchObject({ title: "Isolated game", commit: original, bare: "true", commits: "1", filter: "blob:none" });
         expect(snapshot.image).toBeGreaterThan(0);
     } finally {
         rmSync(directory, { recursive: true, force: true });
@@ -161,12 +160,12 @@ sandboxTest("Git address-space limits accept large assets and reject compressed 
     expect(bomb.error).toMatch(/out of memory|cannot allocate memory/i);
 }, 20000);
 
-sandboxTest("inspection rejects an expired deadline before launching Git", async () => {
+test("inspection rejects an expired deadline before launching Git", async () => {
     const info = repositoryInfo("https://github.com/luanti-org/luanti");
     await expect(inspectRepository(info, Date.now() - 1, Date.now() + 1000)).rejects.toThrow();
 });
 
-sandboxTest("the API gates worker presentation, preserves early failures and reaps a duplicate worker", async () => {
+test("the API gates worker presentation, preserves early failures and reaps a duplicate worker", async () => {
     // Trusted synthetic children exercise the pipe protocol without Git or a sandbox substitute.
     const spawn = Bun.spawn;
     const lookup = spyOn(dns, "lookup").mockImplementation((async (_host, options) => {

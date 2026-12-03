@@ -78,7 +78,12 @@ if (mode === "fresh") {
     git(cloneArguments("file:///fixture"));
     git(["fetch", "--depth=1", "--no-tags", "--filter=blob:none", "--no-recurse-submodules", "origin", commit]);
     const snapshot = await inspectHead(git, 0, { commit });
-    console.log(JSON.stringify({ title: snapshot.title, commit: snapshot.commit, image: snapshot.screenshot.length }));
+    console.log(JSON.stringify({
+        title: snapshot.title, commit: snapshot.commit, image: snapshot.screenshot.length,
+        bare: git(["rev-parse", "--is-bare-repository"]).toString().trim(),
+        commits: git(["rev-list", "--count", "HEAD"]).toString().trim(),
+        filter: git(["config", "--get", "remote.origin.partialclonefilter"]).toString().trim(),
+    }));
 } else if (mode === "memory") {
     const git = (args: string[], stdin?: Uint8Array) => Bun.spawnSync([...gitCommand, ...args], {
         env: gitEnvironment,

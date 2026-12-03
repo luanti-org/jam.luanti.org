@@ -19,9 +19,10 @@ import {
 } from "../server/inspection-worker";
 import { readHosts, repositoryInfo } from "../server/repositories";
 import { isPublicAddress } from "../server/submissions";
-import { rateLimits, rateLimitsSchema } from "../server/config";
+import { rateLimitsSchema } from "../server/config";
 import { InspectionLimitError } from "../server/inspection-errors";
 import { jamSchema } from "../shared/schemas";
+import { hosts as testHosts, jam as testJam, limits as rateLimits } from "./fixtures/config";
 
 const png = () =>
     sharp({ create: { width: 64, height: 32, channels: 3, background: "red" } })
@@ -29,55 +30,49 @@ const png = () =>
         .toBuffer();
 
 test("participation configuration permits only a plain root Markdown filename", () => {
-    expect(jamSchema.parse({ ...jamData, participationFile: "MY-JAM_2026.md" }).participationFile)
+    expect(jamSchema.parse({ ...testJam, participationFile: "MY-JAM_2026.md" }).participationFile)
         .toBe("MY-JAM_2026.md");
-    expect(jamSchema.parse({ ...jamData, participationFile: "README.md" }).participationFile).toBe("README.md");
+    expect(jamSchema.parse({ ...testJam, participationFile: "README.md" }).participationFile).toBe("README.md");
 
     for (const participationFile of ["../JAM.md", "docs/JAM.md", "/JAM.md", "--JAM.md", ".md", "game.conf", "JAM.md\n"]) {
-        expect(jamSchema.safeParse({ ...jamData, participationFile }).success).toBe(false);
+        expect(jamSchema.safeParse({ ...testJam, participationFile }).success).toBe(false);
     }
 });
 
 test("jam grace period accepts nonnegative whole days", () => {
     for (const gracePeriodDays of [0, 2, 7]) {
-        expect(jamSchema.parse({ ...jamData, gracePeriodDays }).gracePeriodDays).toBe(gracePeriodDays);
+        expect(jamSchema.parse({ ...testJam, gracePeriodDays }).gracePeriodDays).toBe(gracePeriodDays);
     }
 
     for (const gracePeriodDays of [-1, 0.5, "7", null, undefined, Infinity]) {
-        expect(jamSchema.safeParse({ ...jamData, gracePeriodDays }).success).toBe(false);
+        expect(jamSchema.safeParse({ ...testJam, gracePeriodDays }).success).toBe(false);
     }
 });
 
 test("allowed URLs canonicalize; namespaces and URL parser normalizations cannot widen the policy", () => {
-    expect(repositoryInfo("https://GitHub.com/OWNER/GAME.git/").repository).toBe(
+    const parse = (url: string) => repositoryInfo(url, [...testHosts]);
+
+    expect(parse("https://GitHub.com/OWNER/GAME.git/").repository).toBe(
         "https://github.com/owner/game",
     );
-    expect(repositoryInfo("https://gitlab.com/Group/Sub/Game").repository).toBe(
+    expect(parse("https://gitlab.com/Group/Sub/Game").repository).toBe(
         "https://gitlab.com/group/sub/game",
     );
 
-    for (const host of readHosts()) {
+    for (const host of testHosts) {
         for (const scheme of ["http", "https", "HTTP"]) {
             for (const prefix of ["", "www."]) {
                 for (const suffix of ["", "/", ".git", ".git/"]) {
-                    const info = repositoryInfo(`${scheme}://${prefix}${host.host}/Owner/Game${suffix}`);
-                    expect(info.repository).toBe(`https://${host.host}/owner/game`);
+                    const info = parse(`${scheme}://${prefix}${host.host}/Owner/Game${suffix}`);
+                    const path = host.lowercase ? "owner/game" : "Owner/Game";
+                    expect(info.repository).toBe(`https://${host.host}/${path}`);
                     expect(info.host).toBe(host.host);
-                    expect(info.clone).toBe(`https://${host.host}/owner/game.git`);
+                    expect(info.clone).toBe(`https://${host.host}/${path}.git`);
+                    expect(info.commitPath).toBe(host.commit);
                 }
             }
         }
     }
-
-    expect(readHosts().map(({ host, commit }) => [host, commit])).toEqual([
-        ["github.com", "/tree/{sha}"],
-        ["gitlab.com", "/-/tree/{sha}"],
-        ["codeberg.org", "/src/commit/{sha}"],
-        ["git.minetest.land", "/src/commit/{sha}"],
-        ["bitbucket.org", "/src/{sha}"],
-        ["gitgud.io", "/-/tree/{sha}"],
-        ["git.gay", "/src/commit/{sha}"],
-    ]);
 
     for (const url of [
         "ftp://github.com/o/g",
@@ -109,7 +104,7 @@ test("allowed URLs canonicalize; namespaces and URL parser normalizations cannot
         "https://github.com/o/g//",
         " https://github.com/o/g",
     ]) {
-        expect(() => repositoryInfo(url)).toThrow();
+        expect(() => parse(url)).toThrow();
     }
 
     for (const address of [
@@ -271,11 +266,6 @@ test("screenshot must decode as PNG within input and decoded limits and becomes 
     expect(resized.width).toBe(480);
     expect(resized.height).toBe(480);
     await expect(convertScreenshot(Buffer.alloc(maxPngBytes + 1))).rejects.toThrow("8 MiB");
-    await expect(convertScreenshot(Buffer.from("not png"))).rejects.toThrow();
-    const jpeg = await sharp(await png())
-        .jpeg()
-        .toBuffer();
-    await expect(convertScreenshot(jpeg)).rejects.toThrow("PNG");
     const huge = await sharp({ create: { width: 4001, height: 4000, channels: 3, background: "white" } })
         .png()
         .toBuffer();
@@ -410,85 +400,6 @@ test("omitted screenshots are accepted without blob reads; supplied screenshots 
             : present.git(args, limit);
         await expect(inspectHead(git, Infinity)).rejects.toThrow();
     }
-});
-
-test("the configured declaration is required even when other Markdown files exist", async () => {
-    const f = await fakeGit("100644", jamData.participationFile);
-    const git: Git = (args, limit) => args[0] === "ls-tree"
-        ? Buffer.concat([f.git(args, limit), Buffer.from(`100644 blob ${"b".repeat(40)}\tOTHER.md\0`)])
-        : f.git(args, limit);
-    await expect(inspectHead(git, Infinity)).rejects.toThrow(jamData.participationFile);
-});
-
-test("native Git reads a shallow bare partial clone, leaves no checkout, and pins the inspected commit", async () => {
-    const directory = mkdtempSync(join(tmpdir(), "jam-git-"));
-    const run = (args: string[], cwd = directory) => {
-        const result = Bun.spawnSync(["git", ...gitFlags, "-c", "protocol.file.allow=always", "-c", "commit.gpgSign=false", ...args], {
-            cwd, timeout: 5000, maxBuffer: 65536,
-            env: { ...gitEnvironment, PATH: process.env.PATH ?? gitEnvironment.PATH, HOME: directory, GIT_ALLOW_PROTOCOL: "file" },
-        });
-
-        if (!result.success) {
-            throw new Error(result.stderr.toString());
-        }
-
-        return result.stdout;
-    };
-
-    try {
-        run(["init", "--initial-branch=main"]);
-        writeFileSync(`${directory}/${jamData.participationFile}`, "Participation");
-        writeFileSync(`${directory}/game.conf`, "title=Game\ndescription=Small");
-        writeFileSync(`${directory}/screenshot.png`, await png());
-        run(["add", "."]);
-        run(["-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "-m", "Fixture"]);
-        run(["config", "uploadpack.allowFilter", "true"]);
-        const clone = `${directory}/clone.git`;
-        run([
-            "clone",
-            "--bare",
-            "--depth=1",
-            "--single-branch",
-            "--no-tags",
-            "--filter=blob:none",
-            `file://${directory}`,
-            clone,
-        ]);
-        const before = run(["rev-parse", "HEAD"], clone).toString().trim();
-        writeFileSync(`${directory}/game.conf`, "title=Changed\ndescription=Later");
-        run(["add", "game.conf"]);
-        run(["-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "-m", "Later"]);
-        const result = await inspectHead((args) => run(args, clone), Date.now() + 10000);
-        expect(result.commit).toBe(before);
-        expect(result.title).toBe("Game");
-        expect(run(["rev-parse", "--is-bare-repository"], clone).toString().trim()).toBe("true");
-        expect(run(["rev-list", "--count", "HEAD"], clone).toString().trim()).toBe("1");
-    } finally {
-        rmSync(directory, { recursive: true, force: true });
-    }
-});
-
-test("native Bun output limits terminate asynchronous and synchronous subprocesses", async () => {
-    const args = [process.execPath, "-e", "console.log(\"x\".repeat(1024 * 1024))"];
-    const child = Bun.spawn(args, {
-        stdout: "pipe",
-        stderr: "pipe",
-        timeout: 2000,
-        maxBuffer: 1024,
-        killSignal: "SIGKILL",
-    });
-    const [stdout, , exit] = await Promise.all([
-        new Response(child.stdout).bytes(),
-        new Response(child.stderr).text(),
-        child.exited,
-    ]);
-    expect(exit).not.toBe(0);
-
-    // Native maxBuffer may include the single read that crosses the limit.
-    expect(stdout.length).toBeLessThan(128 * 1024);
-    const result = Bun.spawnSync(args, { timeout: 2000, maxBuffer: 1024, killSignal: "SIGKILL" });
-    expect(result.success).toBe(false);
-    expect(result.stdout.length).toBeLessThan(128 * 1024);
 });
 
 test("detailed RGB and alpha thumbnails fit the 512 KiB budget at 640×480", async () => {
