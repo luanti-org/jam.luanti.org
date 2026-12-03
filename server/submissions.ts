@@ -375,6 +375,7 @@ export function createSubmissions(
     options: { clock?: () => number; inspect?: typeof inspectRepository } = {},
 ) {
     const { clock = Date.now, inspect = inspectRepository } = options;
+    const updateWindowMs = config.gracePeriodDays * 24 * 60 * 60 * 1000;
     let active = false;
     const waiting: Array<() => void> = [];
 
@@ -426,14 +427,14 @@ export function createSubmissions(
         }
     }
 
-    async function inspectCommit(repository: string, ip: string, signal?: AbortSignal, commit?: string) {
+    async function inspectCommit(repository: string, ip: string, signal: AbortSignal | undefined, closesAt: number, commit?: string) {
         // Queue waiting reserves neither an earlier host policy nor a historical HEAD.
         const info = repositoryInfo(repository);
         store.admitSubmission(ip, info.repository, clock());
         const deadline = Date.now() + inspectionMs;
 
         try {
-            const snapshot = await inspect(info, deadline, config.endsAt, signal, {
+            const snapshot = await inspect(info, deadline, closesAt, signal, {
                 commit,
                 ...(!commit ? {
                     onCommit: (resolved: string) => {
@@ -478,18 +479,19 @@ export function createSubmissions(
             signal?.throwIfAborted();
             const { repository } = repositoryInfo(input);
             const received = clock();
+            const closesAt = config.endsAt + (store.hasSubmission(config.jamId, repository) ? updateWindowMs : 0);
 
-            if (received < config.startsAt || received >= config.endsAt) {
-                throw new HTTPException(403, { message: "Submissions are outside the jam window" });
+            if (received < config.startsAt || received >= closesAt) {
+                throw new HTTPException(403, { message: "Submissions are outside the submission window" });
             }
 
             return inSlot(ip, repository, signal, async () => {
-                if (clock() >= config.endsAt) {
-                    throw new HTTPException(403, { message: "Jam closed while queued; no commit was resolved" });
+                if (clock() >= closesAt) {
+                    throw new HTTPException(403, { message: "Submission window closed while queued; no commit was resolved" });
                 }
 
                 try {
-                    const { info, snapshot } = await inspectCommit(input, ip, signal);
+                    const { info, snapshot } = await inspectCommit(input, ip, signal, closesAt);
 
                     return store.recordSubmission(config.jamId, info.repository, snapshot, received, info.commitPath);
                 } catch (error) {
@@ -513,7 +515,7 @@ export function createSubmissions(
                 // Revocation or a new pending review must not be undone by an in-flight result.
                 store.authorize(moderator);
                 const target = store.reinspectionTarget(decision, config.jamId);
-                const { snapshot } = await inspectCommit(target.repository, ip, signal, target.commit);
+                const { snapshot } = await inspectCommit(target.repository, ip, signal, config.endsAt, target.commit);
                 store.authorize(moderator);
 
                 return store.restore(decision, snapshot, moderator, clock(), config.jamId);

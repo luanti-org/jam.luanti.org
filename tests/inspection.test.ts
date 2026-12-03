@@ -38,6 +38,16 @@ test("participation configuration permits only a plain root Markdown filename", 
     }
 });
 
+test("jam grace period accepts nonnegative whole days", () => {
+    for (const gracePeriodDays of [0, 2, 7]) {
+        expect(jamSchema.parse({ ...jamData, gracePeriodDays }).gracePeriodDays).toBe(gracePeriodDays);
+    }
+
+    for (const gracePeriodDays of [-1, 0.5, "7", null, undefined, Infinity]) {
+        expect(jamSchema.safeParse({ ...jamData, gracePeriodDays }).success).toBe(false);
+    }
+});
+
 test("allowed URLs canonicalize; namespaces and URL parser normalizations cannot widen the policy", () => {
     expect(repositoryInfo("https://GitHub.com/OWNER/GAME.git/").repository).toBe(
         "https://github.com/owner/game",

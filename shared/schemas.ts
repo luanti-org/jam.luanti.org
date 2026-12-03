@@ -17,6 +17,7 @@ export const jamSchema = z
         participationFile: z.string().max(128).regex(/^[a-z0-9][a-z0-9._-]*$/i).endsWith(".md"),
         startsAt: z.iso.datetime(),
         endsAt: z.iso.datetime(),
+        gracePeriodDays: z.number().int().nonnegative(),
     })
     .refine((jam) => Date.parse(jam.endsAt) > Date.parse(jam.startsAt));
 

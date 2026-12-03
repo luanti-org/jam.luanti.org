@@ -76,6 +76,7 @@ export function loadConfig(dev = false, env: Record<string, string | undefined> 
         jamId: jam.id,
         startsAt: Date.parse(jam.startsAt),
         endsAt: Date.parse(jam.endsAt),
+        gracePeriodDays: jam.gracePeriodDays,
         trustLocalProxy: env.TRUST_LOCAL_PROXY === "1",
     };
 }

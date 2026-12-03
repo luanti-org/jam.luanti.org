@@ -255,6 +255,12 @@ export class Store {
         }
     }
 
+    hasSubmission(jamId: string, repository: string) {
+        return this.db.query<{ found: number }, [string, string]>(`
+            SELECT 1 AS found FROM submissions WHERE jam_id = ? AND repository = ? LIMIT 1
+        `).get(jamId, repository) !== null;
+    }
+
     submissionReceipt(jamId: string, repository: string, commit: string) {
         return this.db.query<Receipt, [string, string, string]>(`
             SELECT repository, "commit", submitted_at AS submittedAt, status, reason,
