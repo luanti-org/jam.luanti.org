@@ -153,14 +153,6 @@ export async function renderPage(template: string, page: "index" | "guide" | "ad
     const rewriter = new HTMLRewriter();
     const labels = new HTMLRewriter();
 
-    if (jam.archived) {
-        rewriter.on("main", {
-            element(element) {
-                element.prepend(`<p>${Bun.escapeHTML(copy.archive.notice)}</p>`, { html: true });
-            },
-        });
-    }
-
     for (const [attribute, target] of Object.entries(copyAttributes)) {
         labels.on(`[${attribute}]`, {
             element(element) {
