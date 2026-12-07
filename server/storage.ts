@@ -25,6 +25,18 @@ const maxDatabaseBytes = 256 * 1024 ** 2;
 const maxIncidentLogBytes = 1024 * 1024;
 const incidentSalt = randomBytes(32);
 
+/** The public projection is shared with the offline exporter; a negative limit exports every approval. */
+export function listPublicEntries(db: Database, jamId: string, limit = shelfLimit): Entry[] {
+    // An approved row's updated_at is its approval time; pending updates have separate rows.
+    return db.query<Omit<Entry, "hasScreenshot"> & { hasScreenshot: number }, [string, number]>(`
+        SELECT repository, "commit", title, description,
+            repository || replace(commit_path, '{sha}', "commit") AS commitUrl,
+            length(image) > 0 AS hasScreenshot, updated_at AS publishedAt
+        FROM submissions WHERE jam_id = ? AND status = 'approved'
+        ORDER BY updated_at DESC, repository, "commit" LIMIT ?
+    `).all(jamId, limit).map((row) => ({ ...row, hasScreenshot: row.hasScreenshot === 1 }));
+}
+
 type Incident = "api-minute-limit" | "api-hour-limit" | "api-ip-capacity" | "request-body-limit"
     | "inspection-ip-limit" | "inspection-repository-limit" | "inspection-global-limit"
     | "inspection-queue-full" | "inspection-resource-limit" | "inspection-timeout"
@@ -313,14 +325,7 @@ export class Store {
     }
 
     listEntries(jamId: string) {
-        // An approved row's updated_at is its approval time; pending updates have separate rows.
-        return this.db.query<Omit<Entry, "hasScreenshot"> & { hasScreenshot: number }, [string, number]>(`
-            SELECT repository, "commit", title, description,
-                repository || replace(commit_path, '{sha}', "commit") AS commitUrl,
-                length(image) > 0 AS hasScreenshot, updated_at AS publishedAt
-            FROM submissions WHERE jam_id = ? AND status = 'approved'
-            ORDER BY updated_at DESC, repository, "commit" LIMIT ?
-        `).all(jamId, shelfLimit).map((row) => ({ ...row, hasScreenshot: row.hasScreenshot === 1 }));
+        return listPublicEntries(this.db, jamId);
     }
 
     /** Return every administrative record; sorting belongs to the client. */

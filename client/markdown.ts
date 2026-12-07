@@ -23,8 +23,15 @@ function eventValues() {
 export function renderWorkshop(): typeof workshop {
     const values = eventValues();
 
-    return JSON.parse(JSON.stringify(workshop), (_key, value) =>
+    const copy: typeof workshop = JSON.parse(JSON.stringify(workshop), (_key, value) =>
         typeof value === "string" ? substitute(value, values) : value);
+
+    if (jam.archived) {
+        copy.panels["submission-panel"].hotspot = copy.archive.cauldronLabel;
+        copy.panels["submission-panel"].accessibleLabel = copy.archive.cauldronLabel;
+    }
+
+    return copy;
 }
 
 export function renderWizard() {
@@ -34,7 +41,11 @@ export function renderWizard() {
         }
     }
 
-    return wizard;
+    return {
+        ...wizard,
+        greeting: jam.archived ? workshop.archive.wizardGreeting : wizard.greeting,
+        quips: jam.archived ? wizard.quips : [...wizard.quips, ...wizard.submissionQuips],
+    };
 }
 
 /** Repository-owned Markdown accepts escaped {{values}} and standalone {{!widgets}}. */
@@ -123,7 +134,8 @@ export async function renderProse(localDates = true, mode: "workshop" | "guide" 
             themes: mode === "guide" ? guideIngredients(true) : '<div id="theme-ingredients" class="ingredient-shelf"></div>',
             resources: mode === "guide" ? guideIngredients(false) : '<div id="resource-ingredients" class="ingredient-shelf"></div>',
         }),
-        prose("cauldron", localDates, { submission: mode === "guide" ? "" : submissionTemplate }),
+        jam.archived ? renderMarkdown(workshop.archive.notice)
+            : prose("cauldron", localDates, { submission: mode === "guide" ? "" : submissionTemplate }),
     ]);
 
     return { rules, pantry, cauldron };
@@ -140,6 +152,14 @@ export async function renderPage(template: string, page: "index" | "guide" | "ad
     const values = eventValues();
     const rewriter = new HTMLRewriter();
     const labels = new HTMLRewriter();
+
+    if (jam.archived) {
+        rewriter.on("main", {
+            element(element) {
+                element.prepend(`<p>${Bun.escapeHTML(copy.archive.notice)}</p>`, { html: true });
+            },
+        });
+    }
 
     for (const [attribute, target] of Object.entries(copyAttributes)) {
         labels.on(`[${attribute}]`, {

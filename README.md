@@ -25,9 +25,10 @@ bun test              # Unit and integration tests
 bun run test:release  # Full suite, sandbox required
 bun run test:https    # Live Git-host checks (optional)
 bun run build         # Build static frontend to dist/
+bun run archive:export /path/to/backup.sqlite  # Manually replace archive/ with approved public data
 ```
 
-Run `test:release` on the target Linux environment before deployment. Production builds require `PUBLIC_API_URL`.
+Run `test:release` on the target Linux environment before live deployment. Live production builds require `PUBLIC_API_URL`.
 
 ## Configuration
 
@@ -60,6 +61,15 @@ The [Pages workflow](.github/workflows/pages.yml) builds and deploys automatical
 1. Select **GitHub Actions** as the Pages deployment source.
 2. Set the custom domain to `jam.luanti.org`.
 3. Configure the repository Actions variable `PUBLIC_API_URL`.
+
+### Archiving
+
+1. Create a consistent schema-v2 SQLite backup (see [Operations](#operations)).
+2. Run `bun run archive:export /path/to/backup.sqlite` to export all approved entries and previews to `archive/`.
+3. Set `archived` to `true` in `content/jam.json`, then run `bun run check`, `bun test` and `bun run build`.
+4. Review the snapshot and preview `dist/` with a static HTTP server. Commit `archive/` and the configuration, then deploy through the existing Pages workflow. Verify deployment before retiring the backend.
+
+Archived builds use the committed snapshot and require no backend or `PUBLIC_API_URL`. Keep database backups, credentials and logs private; the snapshot must contain only approved public metadata and previews, never game archives.
 
 ### Backend
 

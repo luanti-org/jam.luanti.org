@@ -13,6 +13,7 @@
         "test": "bun test tests",
         "test:https": "bun scripts/smoke.ts",
         "build": "bun scripts/build.ts",
+        "archive:export": "bun scripts/archive.ts",
         "format:check": "eslint . && bun fmt --check \"**/*.{html,css,json}\"",
         "test:sandbox": "TEST_SANDBOX=1 bun test tests/sandbox.test.ts",
         "test:release": "bun run check && TEST_SANDBOX=1 bun test"

@@ -5,6 +5,11 @@
     "subtext": "A little magic. A little game.",
     "description": "A little wizard workshop for making, sharing, and discovering Luanti jam games.",
     "roomHelp": "Choose a glowing object to explore.",
+    "archive": {
+        "notice": "This jam is archived. Browse the approved games on the brew shelf. Submissions, status checks and administration are closed.",
+        "cauldronLabel": "Archive information",
+        "wizardGreeting": "Welcome back, artificer! This workshop is archived. Visit the brew shelf to explore the approved games, or the pantry for inspiration."
+    },
     "panels": {
         "ingredients-panel": {
             "title": "The ingredient pantry",

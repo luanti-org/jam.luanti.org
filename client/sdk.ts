@@ -1,6 +1,7 @@
 /**
  * Headless client for the jam API: submissions, receipts, the public shelf and signed moderation.
- * Calls take an API origin and optional fetch/signal/timeoutMs; custom fetch must honor cancellation.
+ * Calls take an API origin (or an archive API directory for public reads) and optional
+ * fetch/signal/timeoutMs; custom fetch must honor cancellation.
  * No DOM, browser storage, cookies or automatic retries. Defaults are 15 seconds, or 630 seconds
  * for submission/reinspection including queue time. Response contracts live in shared/schemas.ts.
  * Transport/API failures are ApiError (status 0 for transport/decoding failures); local argument
@@ -13,6 +14,7 @@ import ingredients from "../content/ingredients.json";
 import jamData from "../content/jam.json";
 import {
     type Action,
+    type Entry,
     apiUrlSchema,
     entrySchema,
     ingredientCatalogSchema,
@@ -24,6 +26,7 @@ import {
     shelfLimit,
 } from "../shared/schemas";
 import type { Identity } from "../shared/signatures";
+import { previewPath } from "../shared/archive";
 
 export type CallOptions = {
     signal?: AbortSignal;
@@ -36,18 +39,16 @@ const submissionTimeoutMs = 630000;
 const successSchema = z.strictObject({ ok: z.literal(true) });
 
 async function request<T>(
-    apiUrl: string,
-    path: string,
+    url: string,
     body: unknown,
     decode: z.ZodType<T> | ((response: Response) => Promise<T>),
     options: CallOptions = {},
 ) {
-    const origin = new URL(apiUrlSchema.parse(apiUrl)).origin;
     const timeout = AbortSignal.timeout(options.timeoutMs ?? requestTimeoutMs);
     const signal = options.signal ? AbortSignal.any([timeout, options.signal]) : timeout;
 
     try {
-        const response = await (options.fetch ?? globalThis.fetch)(`${origin}/api${path}`, {
+        const response = await (options.fetch ?? globalThis.fetch)(url, {
             method: body === undefined ? "GET" : "POST",
             credentials: "omit",
             headers: body === undefined ? {} : { "Content-Type": "application/json" },
@@ -73,6 +74,10 @@ async function request<T>(
     }
 }
 
+function endpoint(apiUrl: string, path: string) {
+    return `${new URL(apiUrlSchema.parse(apiUrl)).origin}/api${path}`;
+}
+
 export function normalizeRepositoryUrl(repository: string) {
     const url = repository.includes(":") ? repository : `https://${repository}`;
 
@@ -83,7 +88,7 @@ export function normalizeRepositoryUrl(repository: string) {
 export function submitBrew(apiUrl: string, repository: string, options: CallOptions = {}) {
     repository = normalizeRepositoryUrl(repository);
 
-    return request(apiUrl, "/brews/submit", { repository }, statusSchema, {
+    return request(endpoint(apiUrl, "/brews/submit"), { repository }, statusSchema, {
         ...options,
         timeoutMs: options.timeoutMs ?? submissionTimeoutMs,
     });
@@ -91,16 +96,25 @@ export function submitBrew(apiUrl: string, repository: string, options: CallOpti
 
 /**
  * Approved games, newest approval first; publishedAt is the approval time in UTC.
- * Fetch /api/brews/image?repository=...&commit=... only when hasScreenshot is true.
+ * In archive mode, apiUrl is an absolute directory URL ending in / (e.g. https://host/jam/api/).
+ * Use publicImageUrl only when hasScreenshot is true.
  */
 export function listBrews(apiUrl: string, options?: CallOptions) {
+    const entries = z.array(entrySchema);
+
     return request(
-        apiUrl,
-        "/brews",
+        jam.archived ? new URL("brews.json", apiUrlSchema.parse(apiUrl)).href : endpoint(apiUrl, "/brews"),
         undefined,
-        z.array(entrySchema).max(shelfLimit),
+        jam.archived ? entries : entries.max(shelfLimit),
         options,
     );
+}
+
+/** Both the gallery and exporter derive static preview names from the same public identity. */
+export function publicImageUrl(apiUrl: string, entry: Pick<Entry, "repository" | "commit">) {
+    return jam.archived
+        ? new URL(previewPath(entry), apiUrlSchema.parse(apiUrl)).href
+        : endpoint(apiUrl, `/brews/image?${new URLSearchParams({ repository: entry.repository, commit: entry.commit })}`);
 }
 
 /** Read recorded status without inspecting Git, preferring pending work over the latest submission. */
@@ -108,7 +122,7 @@ export function getRepositoryStatus(apiUrl: string, repository: string, options?
     repository = normalizeRepositoryUrl(repository);
     const query = new URLSearchParams(submissionSchema.parse({ repository }));
 
-    return request(apiUrl, `/submissions?${query}`, undefined, statusSchema, options);
+    return request(endpoint(apiUrl, `/submissions?${query}`), undefined, statusSchema, options);
 }
 
 async function adminRequest<T>(
@@ -121,7 +135,7 @@ async function adminRequest<T>(
     const { signRequest } = await import("../shared/signatures");
     const token = await signRequest(action, new URL(apiUrlSchema.parse(apiUrl)).origin, identity);
 
-    return request(apiUrl, "/admin", token, decode, options);
+    return request(endpoint(apiUrl, "/admin"), token, decode, options);
 }
 
 export function getAdminQueue(

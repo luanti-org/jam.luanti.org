@@ -2,6 +2,7 @@ import {
     ingredientCatalog,
     jam,
     listBrews,
+    publicImageUrl,
 } from "./sdk";
 import siteIcons from "./assets/icons";
 import { initSubmission } from "./submission";
@@ -12,7 +13,7 @@ import { downloadLink } from "./download";
 const workshop = renderWorkshop();
 const dialogue = renderWizard();
 
-const api = process.env.PUBLIC_API_URL!;
+const api = jam.archived ? new URL("./api/", document.baseURI).href : process.env.PUBLIC_API_URL!;
 const element = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id)! as T;
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -118,7 +119,7 @@ function openPanel(id: PanelId, opener: HTMLElement) {
     if (id === "shelf-panel") {
         updateShelfPresentation();
 
-        if (!shelfLoaded || Date.now() - shelfRequestedAt >= shelfRefreshMs) {
+        if (!shelfLoaded || (!jam.archived && Date.now() - shelfRequestedAt >= shelfRefreshMs)) {
             void shelf();
         }
     }
@@ -294,14 +295,16 @@ motionSwitch.addEventListener("change", () => {
 systemMotion.addEventListener("change", updateMotion);
 updateMotion();
 
-initSubmission(element("submission-panel"), api, workshop.submission, () => {
-    if (panel.open && !element("submission-panel").hidden) {
-        refreshShelfAfterCauldron = true;
-    } else {
-        // Submission requests can finish after the participant returns to the room.
-        void shelf(true);
-    }
-});
+if (!jam.archived) {
+    initSubmission(element("submission-panel"), api, workshop.submission, () => {
+        if (panel.open && !element("submission-panel").hidden) {
+            refreshShelfAfterCauldron = true;
+        } else {
+            // Submission requests can finish after the participant returns to the room.
+            void shelf(true);
+        }
+    });
+}
 
 let shelfEntries: Awaited<ReturnType<typeof listBrews>> = [];
 const viewedPublications = new Set<string>();
@@ -325,7 +328,7 @@ function updateShelfPresentation() {
         }
     }
 
-    const recent = shelfEntries.some((entry) => recentlyPublished(entry.publishedAt, now)
+    const recent = !jam.archived && shelfEntries.some((entry) => recentlyPublished(entry.publishedAt, now)
         && !viewedPublications.has(JSON.stringify([entry.repository, entry.commit, entry.publishedAt])));
     element("shelf-new").hidden = !recent;
     element("shelf-new").setAttribute("title", workshop.shelf.newLabel);
@@ -334,7 +337,7 @@ function updateShelfPresentation() {
     hotspot.setAttribute("aria-label", recent ? `${label}. ${workshop.shelf.newLabel}` : label);
 
     for (const badge of element("shelf-list").querySelectorAll<HTMLElement>("[data-published-at]")) {
-        badge.hidden = !recentlyPublished(badge.dataset.publishedAt!, now);
+        badge.hidden = jam.archived || !recentlyPublished(badge.dataset.publishedAt!, now);
     }
 }
 
@@ -388,7 +391,7 @@ async function shelf(afterChange = false) {
 
             if (entry.hasScreenshot) {
                 const image = document.createElement("img");
-                image.src = `${api}/api/brews/image?${new URLSearchParams({ repository: entry.repository, commit: entry.commit })}`;
+                image.src = publicImageUrl(api, entry);
                 image.alt = entry.title;
                 image.loading = "lazy";
                 image.addEventListener("error", () => {
@@ -427,19 +430,22 @@ element("refresh-shelf").addEventListener("click", () => void shelf());
 
 // The room badge and gallery share this one load; opening the shelf during it does not refetch.
 void shelf();
-setInterval(() => {
-    updateShelfPresentation();
 
-    if (Date.now() - shelfRequestedAt >= shelfRefreshMs) {
-        void shelf();
-    }
-}, 30000);
-document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) {
+if (!jam.archived) {
+    setInterval(() => {
         updateShelfPresentation();
 
         if (Date.now() - shelfRequestedAt >= shelfRefreshMs) {
             void shelf();
         }
-    }
-});
+    }, 30000);
+    document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) {
+            updateShelfPresentation();
+
+            if (Date.now() - shelfRequestedAt >= shelfRefreshMs) {
+                void shelf();
+            }
+        }
+    });
+}

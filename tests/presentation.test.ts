@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, test } from "bun:test";
 import hosts from "../content/hosts.json";
 import { getRepositoryStatus, ingredientCatalog, jam, submitBrew } from "../client/sdk";
 import wizard from "../content/wizard.json";
@@ -7,6 +7,15 @@ import { renderMarkdown, renderPage, renderWizard, renderWorkshop } from "../cli
 import { eventDates, recentlyPublished } from "../client/presentation";
 import { archiveUrl } from "../client/download";
 import { hosts as testHosts, jam as testJam } from "./fixtures/config";
+
+const originalArchived = jam.archived;
+
+beforeEach(() => {
+    jam.archived = false;
+});
+afterEach(() => {
+    jam.archived = originalArchived;
+});
 
 test("downloads pin commits for each archive format, preserving nested namespaces", () => {
     const commit = "a1b2c3d4".repeat(5);
@@ -137,7 +146,7 @@ test("Markdown resolves event values and optionally marks dates for localization
 });
 
 test("wizard configuration is separate and validates timer durations", () => {
-    expect(renderWizard()).toEqual(wizard);
+    expect(renderWizard()).toEqual({ ...wizard, quips: [...wizard.quips, ...wizard.submissionQuips] });
     const original = wizard.speechDurationMs;
 
     try {

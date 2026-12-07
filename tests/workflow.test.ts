@@ -1,13 +1,14 @@
 import { Database } from "bun:sqlite";
-import { afterEach, expect, spyOn, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { HTTPException } from "hono/http-exception";
+import sharp from "sharp";
 import {
-    createIdentity, getAdminImage, getAdminQueue, getRepositoryStatus, listBrews,
-    moderateEntry, restoreIdentity, submitBrew,
+    createIdentity, getAdminImage, getAdminQueue, getRepositoryStatus, jam, listBrews,
+    moderateEntry, publicImageUrl, restoreIdentity, submitBrew,
 } from "../client/sdk";
 import { renderProse, renderWorkshop } from "../client/markdown";
 import { insertCsp } from "../scripts/build";
@@ -16,13 +17,21 @@ import { clientAddress, clientIdentity, loadConfig, loadPublicApiUrl } from "../
 import { Store } from "../server/storage";
 import { InspectionLimitError } from "../server/inspection-errors";
 import { createSubmissions } from "../server/submissions";
+import { previewPath } from "../shared/archive";
 import { actionSchema, type Snapshot } from "../shared/schemas";
 import { publicKeyFromSecret, signRequest, verifyRequest } from "../shared/signatures";
 import { jam as testJam, limits as rateLimits, smallInspectionLimits } from "./fixtures/config";
 
 const cleanups: Array<() => void> = [];
+const originalArchived = jam.archived;
+
+beforeEach(() => {
+    jam.archived = false;
+});
 
 afterEach(() => {
+    jam.archived = originalArchived;
+
     for (const cleanup of cleanups.splice(0)) {
         cleanup();
     }
@@ -574,16 +583,19 @@ test("shelf publication time follows approval and reapproval, while pending upda
     expect((await listBrews(f.config.audience, f.options))[0].publishedAt).toBe(new Date(publishedAt + 5000).toISOString());
 });
 
-test("production pages resolve configured metadata, emit deployable assets and provide a script-free guide", async () => {
+test("production pages build in live and archive modes with deployable assets and a script-free guide", async () => {
     const project = fileURLToPath(new URL("../", import.meta.url));
     const directory = mkdtempSync("/tmp/jam-build-");
     cleanups.push(() => rmSync(directory, { recursive: true, force: true }));
 
     // Run the actual build with the current sources, isolating its destructive dist/ cleanup.
-    for (const name of ["client", "content", "server", "shared", "scripts", "node_modules", "package.json", "bunfig.toml"]) {
-        symlinkSync(join(project, name), join(directory, name));
+    for (const name of ["client", "content", "server", "shared", "scripts", "package.json", "bunfig.toml"]) {
+        cpSync(join(project, name), join(directory, name), { recursive: true });
     }
 
+    symlinkSync(join(project, "node_modules"), join(directory, "node_modules"));
+    const jamPath = join(directory, "content/jam.json");
+    writeFileSync(jamPath, JSON.stringify({ ...JSON.parse(readFileSync(jamPath, "utf8")), archived: false }));
     const result = Bun.spawnSync([process.execPath, "run", "build"], {
         cwd: directory,
         env: {
@@ -598,6 +610,7 @@ test("production pages resolve configured metadata, emit deployable assets and p
     const output = join(directory, "dist");
     const index = await Bun.file(join(output, "index.html")).text();
     const copy = renderWorkshop();
+    const adminAssets: string[] = [];
 
     for (const [page, title] of [["index", copy.pageTitle], ["guide", copy.guide.title], ["admin", copy.admin.title]]) {
         const built = await Bun.file(join(output, `${page}.html`)).text();
@@ -624,7 +637,12 @@ test("production pages resolve configured metadata, emit deployable assets and p
             })
             .on("script[src], link[href], img[src]", {
                 element(element) {
-                    references.push(element.getAttribute(element.tagName === "link" ? "href" : "src")!);
+                    const reference = element.getAttribute(element.tagName === "link" ? "href" : "src")!;
+                    references.push(reference);
+
+                    if (page === "admin" && (element.tagName === "script" || element.getAttribute("rel") === "stylesheet")) {
+                        adminAssets.push(reference);
+                    }
                 },
             })
             .transform(new Response(built))
@@ -721,6 +739,51 @@ test("production pages resolve configured metadata, emit deployable assets and p
     expect(css).not.toContain("@import");
 
     expect(await Bun.file(artifact("./index.html")).exists()).toBe(true);
+
+    // The same pipeline must archive independently of dates, backend configuration and network access.
+    const preview = await sharp({ create: { width: 8, height: 8, channels: 3, background: "red" } }).webp().toBuffer();
+    const entries = Array.from({ length: 101 }, (_, index) => ({
+        repository: `https://github.com/test/game${index}`, commit: "a".repeat(40), title: "Game", description: "Description",
+        commitUrl: `https://github.com/test/game${index}/tree/${"a".repeat(40)}`, hasScreenshot: index === 0,
+        publishedAt: "2000-01-01T00:00:00Z",
+    }));
+    await Bun.write(join(directory, "archive/api/brews.json"), JSON.stringify(entries));
+    const imagePath = `api/${previewPath(entries[0])}`;
+    await Bun.write(join(directory, "archive", imagePath), preview);
+    await Bun.write(join(directory, "archive/private.sqlite"), "Must never be copied");
+    writeFileSync(jamPath, JSON.stringify({ ...jam, archived: true, startsAt: "2099-01-01T00:00:00Z", endsAt: "2100-01-01T00:00:00Z" }));
+    rmSync(join(directory, "server"), { recursive: true });
+    rmSync(join(directory, "content/limits.json"));
+    writeFileSync(join(directory, "offline.ts"), "globalThis.fetch = () => { throw new Error('Unexpected network access'); };\n");
+    const archived = Bun.spawnSync([process.execPath, "--preload", "./offline.ts", "scripts/build.ts"], {
+        cwd: directory, env: { PUBLIC_API_URL: "", CLIENT_ORIGIN: "" }, timeout: 20000, maxBuffer: 65536,
+    });
+    expect(archived.exitCode, archived.stderr.toString()).toBe(0);
+    expect(readFileSync(join(output, "api/brews.json"), "utf8")).toBe(JSON.stringify(entries));
+    expect(readFileSync(join(output, imagePath))).toEqual(preview);
+    expect(await Bun.file(join(output, "private.sqlite")).exists()).toBe(false);
+    expect(await Bun.file(join(output, "api/private.sqlite")).exists()).toBe(false);
+    expect(readFileSync(join(output, "index.html"), "utf8")).not.toContain('id="submit-form"');
+    expect(await Bun.file(join(output, "admin.html")).exists()).toBe(false);
+
+    for (const asset of adminAssets) {
+        expect(await Bun.file(join(output, asset)).exists()).toBe(false);
+    }
+
+    expect(readFileSync(join(output, "guide.html"), "utf8")).not.toMatch(/<script\b/);
+    expect(readFileSync(join(output, "index.html"), "utf8")).toContain("connect-src 'self'; img-src 'self';");
+    jam.archived = true;
+
+    for (const page of ["https://example.org/", "https://example.org/jam/index.html"]) {
+        const api = new URL("./api/", page).href;
+        const fetcher = (async (input: RequestInfo | URL) => {
+            expect(String(input)).toBe(`${api}brews.json`);
+
+            return new Response(Bun.file(join(output, "api/brews.json")));
+        }) as typeof fetch;
+        expect(await listBrews(api, { fetch: fetcher })).toEqual(entries);
+        expect(publicImageUrl(api, entries[0])).toBe(`${api}${previewPath(entries[0])}`);
+    }
 });
 
 test("authorization reloads admins.json; malformed policies fail closed; JWT arguments, audience and expiry are checked", async () => {

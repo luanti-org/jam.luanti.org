@@ -12,6 +12,7 @@ export const jamSchema = z
     .strictObject({
         id: text(80),
         engine: text(100),
+        archived: z.boolean().default(false),
 
         // A plain Markdown basename keeps the declaration at the repository root.
         participationFile: z.string().max(128).regex(/^[a-z0-9][a-z0-9._-]*$/i).endsWith(".md"),

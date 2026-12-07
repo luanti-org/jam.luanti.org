@@ -1,6 +1,7 @@
 import { rm } from "node:fs/promises";
 import { renderPage } from "../client/markdown";
-import { loadPublicApiUrl } from "../server/config";
+import { jam } from "../client/sdk";
+import { validateArchive } from "./archive";
 
 /** Bun emits one literal head tag. Refuse unexpected output rather than publishing without the policy. */
 export function insertCsp(html: string, policy: string) {
@@ -12,7 +13,8 @@ export function insertCsp(html: string, policy: string) {
 }
 
 if (import.meta.main) {
-    const audience = loadPublicApiUrl();
+    const audience = jam.archived ? "" : (await import("../server/config")).loadPublicApiUrl();
+    const archive = jam.archived ? await validateArchive("archive") : undefined;
     const outdir = "dist";
 
     await rm(outdir, {
@@ -20,7 +22,7 @@ if (import.meta.main) {
         force: true,
     });
 
-    const pages = ["index", "guide", "admin"] as const;
+    const pages = jam.archived ? ["index", "guide"] as const : ["index", "guide", "admin"] as const;
     const result = await Bun.build({
         entrypoints: pages.map((page) => `client/${page}.html`),
         outdir,
@@ -35,7 +37,9 @@ if (import.meta.main) {
         throw new AggregateError(result.logs, "Client build failed");
     }
 
-    const policy = `default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' ${audience}; img-src 'self' blob: ${audience}; base-uri 'none'; form-action 'none'; object-src 'none'`;
+    const connections = jam.archived ? "'self'" : `'self' ${audience}`;
+    const images = jam.archived ? "'self'" : `'self' blob: ${audience}`;
+    const policy = `default-src 'none'; script-src 'self'; style-src 'self'; connect-src ${connections}; img-src ${images}; base-uri 'none'; form-action 'none'; object-src 'none'`;
 
     for (const page of pages) {
         const path = `${outdir}/${page}.html`;
@@ -47,5 +51,9 @@ if (import.meta.main) {
         );
     }
 
-    console.log("Built public and administrator pages in dist/");
+    for (const [path, bytes] of archive?.files ?? []) {
+        await Bun.write(`${outdir}/${path}`, bytes);
+    }
+
+    console.log(`Built ${pages.join(", ")} pages in dist/`);
 }
