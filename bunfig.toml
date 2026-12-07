@@ -8,4 +8,4 @@ root = "./tests"
 [fmt]
 printWidth = 110
 tabWidth = 4
-ignorePatterns = ["**/*.ts", "**/*.mjs"]
+ignorePatterns = ["**/*.ts", "**/*.mjs", "historical/**", "old/**"]

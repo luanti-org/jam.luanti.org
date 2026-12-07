@@ -1,0 +1,39 @@
+.current-jam-link {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 20;
+    width: 3.5rem;
+    height: 3.5rem;
+    color: #000;
+    text-decoration: none;
+}
+
+.current-jam-link::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: #fff;
+    clip-path: polygon(0 0, 100% 0, 0 100%);
+}
+
+.current-jam-link span {
+    position: absolute;
+    top: 0.3rem;
+    left: 0.4rem;
+    color: inherit;
+    font: 600 1.5rem/1 system-ui, sans-serif;
+}
+
+.current-jam-link:is(:hover, :focus-visible) {
+    color: #fff;
+}
+
+.current-jam-link:is(:hover, :focus-visible)::before {
+    background: #000;
+}
+
+.current-jam-link:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: -2px;
+}

@@ -4,7 +4,7 @@ import { defineConfig } from "eslint/config";
 import tseslint from "typescript-eslint";
 
 export default defineConfig(
-    { ignores: ["node_modules/**", "dist/**", "data/**", "coverage/**"] },
+    { ignores: ["node_modules/**", "dist/**", "data/**", "coverage/**", "historical/**", "old/**"] },
     {
         files: ["**/*.ts", "eslint.config.mjs"],
         extends: [

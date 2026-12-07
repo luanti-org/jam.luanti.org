@@ -1,3 +1,6 @@
+import { extname } from "node:path";
+import { serveStatic } from "hono/bun";
+import { appendTrailingSlash } from "hono/trailing-slash";
 import adminPage from "../client/admin.html";
 import page from "../client/index.html";
 import { renderPage } from "../client/markdown";
@@ -8,6 +11,14 @@ import { checkRuntime } from "../server/submissions";
 const config = loadConfig(true);
 checkRuntime();
 const app = createApp({ config });
+const serveHistorical = serveStatic({ root: "./historical/public" });
+app.get("/current-jam.css", serveHistorical);
+app.get("/historical-media/*", serveHistorical);
+const directorySlash = appendTrailingSlash({ alwaysRedirect: true, skip: (path) => Boolean(extname(path)) });
+
+for (const path of ["/:year{202[1-6]}/*", "/resources/*", "/rating/*"]) {
+    app.use(path, directorySlash, serveHistorical);
+}
 
 const server = Bun.serve({
     idleTimeout: httpIdleTimeout,

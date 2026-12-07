@@ -589,7 +589,7 @@ test("production pages build in live and archive modes with deployable assets an
     cleanups.push(() => rmSync(directory, { recursive: true, force: true }));
 
     // Run the actual build with the current sources, isolating its destructive dist/ cleanup.
-    for (const name of ["client", "content", "server", "shared", "scripts", "package.json", "bunfig.toml"]) {
+    for (const name of ["client", "content", "historical", "server", "shared", "scripts", "package.json", "bunfig.toml", "LICENSE.txt"]) {
         cpSync(join(project, name), join(directory, name), { recursive: true });
     }
 
@@ -772,6 +772,45 @@ test("production pages build in live and archive modes with deployable assets an
 
     expect(readFileSync(join(output, "guide.html"), "utf8")).not.toMatch(/<script\b/);
     expect(readFileSync(join(output, "index.html"), "utf8")).toContain("connect-src 'self'; img-src 'self';");
+
+    const archivedIndex = await Bun.file(join(output, "index.html")).text();
+
+    for (const page of [index, html, archivedIndex]) {
+        expect(page).toContain('aria-label="Previous jams"');
+        const previousJams = page.match(/<ul id="previous-jam-links"[^>]*>(.*?)<\/ul>/s)?.[1];
+        expect(previousJams).toBeDefined();
+
+        for (const { href } of copy.footer.previousJams) {
+            expect(previousJams).toContain(`href="${href}"`);
+        }
+    }
+
+    for (const year of [2021, 2022, 2023, 2024, 2025]) {
+        const historicalPage = await Bun.file(join(output, `${year}/index.html`)).text();
+        expect(historicalPage).toContain('class="current-jam-link" href="../" aria-label="Latest jam"');
+        expect(historicalPage).not.toMatch(/<img[^>]*\bsrc="https?:\/\//i);
+    }
+
+    expect(await Bun.file(join(output, "current-jam.css")).exists()).toBe(true);
+    expect(await Bun.file(join(output, "historical-media/minetest.svg")).exists()).toBe(true);
+    expect(await Bun.file(join(output, "2021/img/banner.png")).exists()).toBe(true);
+    expect(await Bun.file(join(output, "2022/img/banner.png")).exists()).toBe(true);
+    expect(await Bun.file(join(output, "2024/resources/index.html")).exists()).toBe(true);
+    expect(await Bun.file(join(output, "2026/index.html")).text()).toContain('content="0; url=../"');
+
+    for (const [oldPath, target] of [["resources", "2024/resources"], ["rating", "2025/rating"]]) {
+        const redirect = await Bun.file(join(output, oldPath, "index.html")).text();
+        expect(redirect).toContain(`content="0; url=../${target}/"`);
+        expect(redirect).toContain(`href="../${target}/"`);
+        expect(await Bun.file(join(output, target, "index.html")).exists()).toBe(true);
+    }
+
+    const ratedGames = await Bun.file(join(output, "2025/rating/packages.json")).json();
+    expect(ratedGames).toContainEqual({ author: "chizi", name: "brainbeam", title: "Brainbeam", unavailable: true });
+    expect(await Bun.file(join(output, "data/2021/RESULTS.md")).exists()).toBe(false);
+    expect(await Bun.file(join(output, "server/2025/main.js")).exists()).toBe(false);
+    expect(await Bun.file(join(output, "LICENSE.txt")).text()).toBe(await Bun.file(join(project, "LICENSE.txt")).text());
+
     jam.archived = true;
 
     for (const page of ["https://example.org/", "https://example.org/jam/index.html"]) {

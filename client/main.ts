@@ -252,16 +252,23 @@ for (const ingredient of ingredientCatalog) {
     container.append(row);
 }
 
-// Production HTML already contains these links; development fills them from the same collection.
-if (!document.querySelector("[data-footer-link]")) {
-    for (const item of workshop.footer.links) {
+// Production HTML already contains these links; development fills them from the same collections.
+for (const { list, items, before } of [
+    { list: element("footer-links"), items: workshop.footer.links, before: element("text-version-item") },
+    { list: element("previous-jam-links"), items: workshop.footer.previousJams, before: null },
+]) {
+    if (list.querySelector("[data-footer-link]")) {
+        continue;
+    }
+
+    for (const item of items) {
         const itemElement = document.createElement("li");
         itemElement.dataset.footerLink = "";
         const link = document.createElement("a");
         link.href = item.href;
         link.textContent = item.label;
         itemElement.append(link);
-        element("footer-links").insertBefore(itemElement, element("text-version-item"));
+        list.insertBefore(itemElement, before);
     }
 }
 

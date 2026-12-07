@@ -40,6 +40,29 @@
                 "href": "https://github.com/luanti-org/jam.luanti.org"
             }
         ],
+        "previousJamsLabel": "Previous jams",
+        "previousJams": [
+            {
+                "label": "2021",
+                "href": "./2021/"
+            },
+            {
+                "label": "2022",
+                "href": "./2022/"
+            },
+            {
+                "label": "2023",
+                "href": "./2023/"
+            },
+            {
+                "label": "2024",
+                "href": "./2024/"
+            },
+            {
+                "label": "2025",
+                "href": "./2025/"
+            }
+        ],
         "plainTextLabel": "Text version",
         "copyrightUrl": "https://www.luanti.org/",
         "motionLabel": "Reduce motion",

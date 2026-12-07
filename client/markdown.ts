@@ -141,8 +141,8 @@ export async function renderProse(localDates = true, mode: "workshop" | "guide" 
     return { rules, pantry, cauldron };
 }
 
-function footerLinks() {
-    return renderWorkshop().footer.links.map((item) =>
+function footerLinks(links: typeof workshop.footer.links) {
+    return links.map((item) =>
         `<li data-footer-link><a href="${Bun.escapeHTML(item.href)}">${Bun.escapeHTML(item.label)}</a></li>`).join("");
 }
 
@@ -184,7 +184,12 @@ export async function renderPage(template: string, page: "index" | "guide" | "ad
     });
     rewriter.on("#text-version-item", {
         element(element) {
-            element.before(footerLinks(), { html: true });
+            element.before(footerLinks(copy.footer.links), { html: true });
+        },
+    });
+    rewriter.on("#previous-jam-links", {
+        element(element) {
+            element.setInnerContent(footerLinks(copy.footer.previousJams), { html: true });
         },
     });
 
@@ -225,7 +230,7 @@ export async function renderPage(template: string, page: "index" | "guide" | "ad
         });
         rewriter.on("#guide-footer-links", {
             element(element) {
-                element.setInnerContent(footerLinks(), { html: true });
+                element.setInnerContent(footerLinks(copy.footer.links), { html: true });
             },
         });
     }

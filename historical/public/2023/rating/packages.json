@@ -1,0 +1,86 @@
+[
+    {
+        "author": "jordan4ibanez",
+        "name": "mineos",
+        "title": "mineos",
+        "short_description": "An operating system.",
+        "thumbnail": "img/mineos.png"
+    },
+    {
+        "author": "_Irevol_",
+        "name": "citadel",
+        "title": "Citadel",
+        "short_description": "A time-traveling puzzle game",
+        "thumbnail": "img/citadel.png"
+    },
+    {
+        "author": "regulus",
+        "name": "regulus_mtgamejam_2023",
+        "title": "The Velvet Crystal",
+        "short_description": "Recover the crystal and bring light back into the world",
+        "thumbnail": "img/regulus_mtgamejam_2023.png"
+    },
+    {
+        "author": "Wuzzy",
+        "name": "shadow_forest",
+        "title": "Shadow Forest",
+        "short_description": "The forest has been overrun by the Shadows who’ve cursed it with eternal darkness. You’re the Wizard of Light; you’re the only hope to break the curse.",
+        "thumbnail": "img/shadow_forest.png"
+    },
+    {
+        "author": "NO11",
+        "name": "the_unexpected_gambit",
+        "title": "The Unexpected Gambit",
+        "short_description": "A chess game with unexpected mechanics.",
+        "thumbnail": "img/the_unexpected_gambit.png"
+    },
+    {
+        "author": "wsor4035",
+        "name": "airgame",
+        "title": "Air Game",
+        "short_description": "Legendary Air Game",
+        "thumbnail": "img/airgame.png"
+    },
+    {
+        "author": "epCode",
+        "name": "what_were_you_expecting",
+        "title": "What Were You Expecting?",
+        "short_description": "An interactive rpg game with a fun ending.",
+        "thumbnail": "img/what_were_you_expecting.png"
+    },
+    {
+        "author": "group_foo",
+        "name": "ghost_crypt",
+        "title": "Ghost Crypt",
+        "short_description": "Steal the treasure while avoiding ghosts.",
+        "thumbnail": "img/ghost_crypt.png"
+    },
+    {
+        "author": "StarNinjas",
+        "name": "veil_of_the_unknown",
+        "title": "Veil of the Unknown",
+        "short_description": "Experience a world of complete blindness. Try you best to survive without the gift of sight.",
+        "thumbnail": "img/veil_of_the_unknown.png"
+    },
+    {
+        "author": "Charleston314",
+        "name": "fill_the_void",
+        "title": "Fill the Void",
+        "short_description": "Work in Progress. You start in a empty, boring world. What it becomes is up to you.",
+        "thumbnail": "img/fill_the_void.png"
+    },
+    {
+        "author": "Nathan.S",
+        "name": "rob_opr",
+        "title": "Robot Operator",
+        "short_description": "Solve the puzzles and save the world.",
+        "thumbnail": "img/rob_opr.png"
+    },
+    {
+        "author": "mt-mods",
+        "name": "wis_part1",
+        "title": "Wisdom Check Part 1",
+        "short_description": "Fear of Surprises (game jam 2023 entry)",
+        "thumbnail": "img/wis_part1.png"
+    }
+]

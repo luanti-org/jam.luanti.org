@@ -733,16 +733,26 @@ p {
     background: var(--entry-bg);
 }
 
-.page-footer ul {
+.page-footer {
+    flex-direction: column;
+}
+
+.page-footer .previous-jams ul {
+    justify-content: center;
+}
+
+.page-footer > ul {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 0.75rem;
+    justify-content: center;
+    gap: 0 0.75rem;
     padding: 0;
     margin: 0;
     list-style: none;
 }
 
-.page-footer li {
+.page-footer > ul li {
     display: flex;
     align-items: center;
     flex-shrink: 0;
@@ -750,7 +760,7 @@ p {
 }
 
 /* Painted dots separate footer items without adding spoken punctuation. */
-.page-footer li + li::before {
+.page-footer > ul li + li::before {
     content: "";
     flex-shrink: 0;
     width: 3px;

@@ -1,0 +1,74 @@
+[
+    {
+        "author": "Wuzzy",
+        "name": "cow",
+        "title": "C.O.W.",
+        "thumbnail": "img/cow.png"
+    },
+    {
+        "author": "Just_Visiting",
+        "name": "agent_x",
+        "title": "Agent X",
+        "thumbnail": "img/agent_x.png"
+    },
+    {
+        "author": "Pixelo789",
+        "name": "thinkingwitharrows",
+        "title": "Thinking With Arrows",
+        "thumbnail": "img/thinkingwitharrows.png"
+    },
+    {
+        "author": "SuperStarSonic",
+        "name": "malmgruve",
+        "title": "Malmgruve",
+        "thumbnail": "img/malmgruve.png"
+    },
+    {
+        "author": "regulus",
+        "name": "the_forests",
+        "title": "The Forests",
+        "thumbnail": "img/the_forests.png"
+    },
+    {
+        "author": "Nathan.S",
+        "name": "lightshard",
+        "title": "Lightshard",
+        "thumbnail": "img/lightshard.png"
+    },
+    {
+        "author": "wsor4035",
+        "name": "the_gorge",
+        "title": "The Gorge",
+        "thumbnail": "img/the_gorge.png"
+    },
+    {
+        "author": "AtomicCheese",
+        "name": "superposition",
+        "title": "SUPERPOSITION",
+        "thumbnail": "img/superposition.png"
+    },
+    {
+        "author": "Signal_",
+        "name": "artifact_one",
+        "title": "Artifact One",
+        "thumbnail": "img/artifact_one.png"
+    },
+    {
+        "author": "Futuray-pgm",
+        "name": "hypotalamussimulator",
+        "title": "Hypotalamus Simulator",
+        "thumbnail": "img/hypotalamussimulator.png"
+    },
+    {
+        "author": "chizi",
+        "name": "brainbeam",
+        "title": "Brainbeam",
+        "unavailable": true
+    },
+    {
+        "author": "noodle_striker",
+        "name": "noodle_striker",
+        "title": "noodle_striker",
+        "thumbnail": "img/noodle_striker.png"
+    }
+]

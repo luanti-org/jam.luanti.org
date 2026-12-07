@@ -1,0 +1,46 @@
+body {
+    display: grid;
+    place-items: center;
+    min-height: 100svh;
+    margin: 0;
+    background: #45293f;
+    color: #fff7fc;
+    font: 1rem/1.45 system-ui, sans-serif;
+}
+
+main {
+    width: min(100% - 2rem, 30rem);
+    padding: 1rem 0;
+    text-align: center;
+}
+
+main img {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+
+main p {
+    margin: 0.35rem 0;
+}
+
+.archive-note {
+    color: #e5cfdf;
+    font-size: 0.9rem;
+}
+
+h2 {
+    margin: 0.65rem 0 0;
+    font-size: 1rem;
+}
+
+ol {
+    width: fit-content;
+    margin: 0.2rem auto 0.65rem;
+    padding-inline-start: 1.4rem;
+    text-align: left;
+}
+
+a {
+    color: #9ff1e5;
+}

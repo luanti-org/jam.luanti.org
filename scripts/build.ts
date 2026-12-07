@@ -1,4 +1,4 @@
-import { rm } from "node:fs/promises";
+import { cp, rm } from "node:fs/promises";
 import { renderPage } from "../client/markdown";
 import { jam } from "../client/sdk";
 import { validateArchive } from "./archive";
@@ -54,6 +54,9 @@ if (import.meta.main) {
     for (const [path, bytes] of archive?.files ?? []) {
         await Bun.write(`${outdir}/${path}`, bytes);
     }
+
+    await cp("historical/public", outdir, { recursive: true });
+    await cp("LICENSE.txt", `${outdir}/LICENSE.txt`);
 
     console.log(`Built ${pages.join(", ")} pages in dist/`);
 }
