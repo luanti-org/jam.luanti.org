@@ -1,0 +1,191 @@
+[
+    {
+        "repository": "https://github.com/kazooo100/rnma_game",
+        "commit": "b15cfa81b3f4e64de8ba933b7365951feee03340",
+        "title": "RNMA",
+        "description": "A game were you rescue animals and defeat enemies.",
+        "commitUrl": "https://github.com/kazooo100/rnma_game/tree/b15cfa81b3f4e64de8ba933b7365951feee03340",
+        "hasScreenshot": true,
+        "publishedAt": "2026-12-07T01:25:52.534Z"
+    },
+    {
+        "repository": "https://gitlab.com/sztest/forcon",
+        "commit": "4d6a27a7ed865a8978946f1f9b90c227da870ff2",
+        "title": "Foregone Conclusion",
+        "description": "The Predictor has never been wrong about you. That's why you're here. Today it has foreseen your parole. Do you believe it?",
+        "commitUrl": "https://gitlab.com/sztest/forcon/-/tree/4d6a27a7ed865a8978946f1f9b90c227da870ff2",
+        "hasScreenshot": true,
+        "publishedAt": "2026-12-03T04:10:45.111Z"
+    },
+    {
+        "repository": "https://codeberg.org/crabycowman123/boring_walking_simulator",
+        "commit": "41288c3dccccf686e1539e3ad1f3677f0f441e1a",
+        "title": "Boring Walking Simulator",
+        "description": "a boring game where you walk",
+        "commitUrl": "https://codeberg.org/crabycowman123/boring_walking_simulator/src/commit/41288c3dccccf686e1539e3ad1f3677f0f441e1a",
+        "hasScreenshot": true,
+        "publishedAt": "2026-12-02T00:12:58.391Z"
+    },
+    {
+        "repository": "https://github.com/zenonseth/strata",
+        "commit": "23c36ca860c249cafaec3f634df2f9943325c689",
+        "title": "Strata",
+        "description": "You signed a contract to get rich and skipped the fine print. Dig down through Strata, pay off your debt, and see what else is down there.",
+        "commitUrl": "https://github.com/zenonseth/strata/tree/23c36ca860c249cafaec3f634df2f9943325c689",
+        "hasScreenshot": true,
+        "publishedAt": "2026-12-01T21:21:28.435Z"
+    },
+    {
+        "repository": "https://github.com/theidealist101/celestial_spire",
+        "commit": "f875495d411118995273232058d338deecae6927",
+        "title": "Celestial Spire",
+        "description": "A small RPG with platformer movement, gain abilities and defeat the evil atop the tower!",
+        "commitUrl": "https://github.com/theidealist101/celestial_spire/tree/f875495d411118995273232058d338deecae6927",
+        "hasScreenshot": true,
+        "publishedAt": "2026-12-01T11:08:21.488Z"
+    },
+    {
+        "repository": "https://github.com/xanthus1/feast_race",
+        "commit": "41e345bf8c4031bb76eb6e799b36c2b1b04d50e4",
+        "title": "Feast Race",
+        "description": "Eat as much food as possible within a time limit!",
+        "commitUrl": "https://github.com/xanthus1/feast_race/tree/41e345bf8c4031bb76eb6e799b36c2b1b04d50e4",
+        "hasScreenshot": true,
+        "publishedAt": "2026-12-01T09:37:42.687Z"
+    },
+    {
+        "repository": "https://codeberg.org/crabycowman123/avoidable_declension",
+        "commit": "62a8dbc4762a7161ceced764e295016d16e3b015",
+        "title": "Avoidable Declension",
+        "description": "Avoid declension by ascending (don't worry it's not your destiny to do so (probably))",
+        "commitUrl": "https://codeberg.org/crabycowman123/avoidable_declension/src/commit/62a8dbc4762a7161ceced764e295016d16e3b015",
+        "hasScreenshot": true,
+        "publishedAt": "2026-12-01T09:37:10.197Z"
+    },
+    {
+        "repository": "https://git.minetest.land/futuray-pgm/melies",
+        "commit": "88b7b0c69bb902fb431ec82382a46296f4a4c445",
+        "title": "Méliès",
+        "description": "A cinema story",
+        "commitUrl": "https://git.minetest.land/futuray-pgm/melies/src/commit/88b7b0c69bb902fb431ec82382a46296f4a4c445",
+        "hasScreenshot": true,
+        "publishedAt": "2026-12-01T03:15:00.623Z"
+    },
+    {
+        "repository": "https://github.com/ioniccheese/snowglobes",
+        "commit": "3fbedfdc8cee39c3520d5adcb5c45eabf1bb941e",
+        "title": "Snowglobes!",
+        "description": "This is a point-n-click game about being inside snowglobes",
+        "commitUrl": "https://github.com/ioniccheese/snowglobes/tree/3fbedfdc8cee39c3520d5adcb5c45eabf1bb941e",
+        "hasScreenshot": true,
+        "publishedAt": "2026-12-01T03:14:58.389Z"
+    },
+    {
+        "repository": "https://codeberg.org/wuzzy/no_escape",
+        "commit": "bcca3aff244be63a40aeba63a132a6c6a8400241",
+        "title": "No Escape",
+        "description": "You’ve been grounded, and mom won’t let you out of the disgusting guest room. Can you escape?",
+        "commitUrl": "https://codeberg.org/wuzzy/no_escape/src/commit/bcca3aff244be63a40aeba63a132a6c6a8400241",
+        "hasScreenshot": true,
+        "publishedAt": "2026-11-30T19:05:20.879Z"
+    },
+    {
+        "repository": "https://github.com/exevirus/back_tracks",
+        "commit": "dc47038fd59c124280e035f82101ddcd742b0f89",
+        "title": "Back Tracks",
+        "description": "Barren Wasteland Racer Shooter",
+        "commitUrl": "https://github.com/exevirus/back_tracks/tree/dc47038fd59c124280e035f82101ddcd742b0f89",
+        "hasScreenshot": true,
+        "publishedAt": "2026-11-30T04:07:22.016Z"
+    },
+    {
+        "repository": "https://git.minetest.land/anthony_blanthony/all_the_time",
+        "commit": "6f4853973b000b033098cb706093baf801153839",
+        "title": "ALL THE TIME",
+        "description": "ALL THE TIME.",
+        "commitUrl": "https://git.minetest.land/anthony_blanthony/all_the_time/src/commit/6f4853973b000b033098cb706093baf801153839",
+        "hasScreenshot": true,
+        "publishedAt": "2026-11-29T23:46:52.560Z"
+    },
+    {
+        "repository": "https://github.com/mistere123/luanttd",
+        "commit": "1ea88ef4921ca152160fe26845c3ee156b79b234",
+        "title": "LuanTTD",
+        "description": "Build and run a transport company across a growing coastal region.",
+        "commitUrl": "https://github.com/mistere123/luanttd/tree/1ea88ef4921ca152160fe26845c3ee156b79b234",
+        "hasScreenshot": true,
+        "publishedAt": "2026-11-29T00:37:45.303Z"
+    },
+    {
+        "repository": "https://github.com/zenonseth/acorn-affair",
+        "commit": "a1c0dc3dcb39f05e95de29220fcb177c9ead986c",
+        "title": "Acorn Affair",
+        "description": "A top-down noir detective mystery: the case of the missing A.C.O.R.N.",
+        "commitUrl": "https://github.com/zenonseth/acorn-affair/tree/a1c0dc3dcb39f05e95de29220fcb177c9ead986c",
+        "hasScreenshot": true,
+        "publishedAt": "2026-11-27T22:22:39.099Z"
+    },
+    {
+        "repository": "https://github.com/helpo3d/blank_slate",
+        "commit": "bc8c08ba4dd0acd05633bf0320d0875566845fe7",
+        "title": "Blank Slate",
+        "description": "A blank void that you can fill with life",
+        "commitUrl": "https://github.com/helpo3d/blank_slate/tree/bc8c08ba4dd0acd05633bf0320d0875566845fe7",
+        "hasScreenshot": true,
+        "publishedAt": "2026-11-27T01:13:47.189Z"
+    },
+    {
+        "repository": "https://github.com/ronrob-lu/amenaza",
+        "commit": "b2c62d0a801f96973d2f5a629aca10fea8a2a6fe",
+        "title": "Amenaza",
+        "description": "An atmospheric survival thriller set in a darkened neoclassical city on the brink of a total power grid collapse.",
+        "commitUrl": "https://github.com/ronrob-lu/amenaza/tree/b2c62d0a801f96973d2f5a629aca10fea8a2a6fe",
+        "hasScreenshot": true,
+        "publishedAt": "2026-11-21T05:32:03.213Z"
+    },
+    {
+        "repository": "https://github.com/mistere123/shift_circuit",
+        "commit": "e556fd6985f59da6135c53a29ae02331d863a674",
+        "title": "Shift Circuit",
+        "description": "Program your robot through factory puzzles and turn-based races.",
+        "commitUrl": "https://github.com/mistere123/shift_circuit/tree/e556fd6985f59da6135c53a29ae02331d863a674",
+        "hasScreenshot": true,
+        "publishedAt": "2026-11-18T01:44:51.250Z"
+    },
+    {
+        "repository": "https://gitlab.com/sztest/confspace",
+        "commit": "f5cef6a6e05fde04827d91862baff078b282e45b",
+        "title": "Configuration Space",
+        "description": "One tiny room could have billions of possible states.  Surely, they'd all be pretty similar... but what if a few were very different?",
+        "commitUrl": "https://gitlab.com/sztest/confspace/-/tree/f5cef6a6e05fde04827d91862baff078b282e45b",
+        "hasScreenshot": true,
+        "publishedAt": "2026-11-17T13:35:05.091Z"
+    },
+    {
+        "repository": "https://github.com/ronrob-lu/scd",
+        "commit": "bfeb91553f07b6a3b4944d1ed1ec582a0bfb0181",
+        "title": "Small Correct Driver",
+        "description": "Drive your UAZ-69 from a random border across a 10,000x10,000 voxel metropolis to the exact opposite side without a compass! Avoid hitting 100 cars or pedestrians in total, or a patrolling police car will follow and try to catch you. Supports singleplayer and multiplayer rankings in English and Spanish.",
+        "commitUrl": "https://github.com/ronrob-lu/scd/tree/bfeb91553f07b6a3b4944d1ed1ec582a0bfb0181",
+        "hasScreenshot": true,
+        "publishedAt": "2026-11-15T19:25:55.622Z"
+    },
+    {
+        "repository": "https://github.com/sakel-hub/skybridge_alchemists",
+        "commit": "40b2520f24cf07a45f828708156686efb9ec9047",
+        "title": "Sky-Bridge Alchemists",
+        "description": "Defend expanding 360-degree floating sky-bridges high above the clouds! Throw Wind, Frost, Sticky Pitch, and Gravity flasks to freeze, ignite, or blast clockwork raiders right off the bridge—solo or in 2–8 player co-op!",
+        "commitUrl": "https://github.com/sakel-hub/skybridge_alchemists/tree/40b2520f24cf07a45f828708156686efb9ec9047",
+        "hasScreenshot": true,
+        "publishedAt": "2026-11-15T19:25:54.204Z"
+    },
+    {
+        "repository": "https://github.com/sakel-hub/terrarium_crucible",
+        "commit": "dfec02e480e16c4094e3f299205f974b97ee28f0",
+        "title": "Terrarium Crucible",
+        "description": "Shrink down inside a wizard's glass terrarium and care for magical glowing plants! Clear falling fire, ice, acid, and chalk blocks with easy-to-use tools, pave glowing green speed paths, earn rare lifesaver potions, pick fresh garden blessings each level, and grow an ever-expanding garden solo or with friends.",
+        "commitUrl": "https://github.com/sakel-hub/terrarium_crucible/tree/dfec02e480e16c4094e3f299205f974b97ee28f0",
+        "hasScreenshot": true,
+        "publishedAt": "2026-11-12T05:42:40.789Z"
+    }
+]
